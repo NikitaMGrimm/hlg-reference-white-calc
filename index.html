@@ -4,317 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HLG Reference EOTF Luminance Calculator</title>
-    <style>
-        :root {
-            --primary-color: #4CAF50;
-            --secondary-color: #f4f4f4;
-            --text-color: #333;
-            --light-text-color: #666;
-            --border-color: #ddd;
-            --container-bg: #fff;
-            --button-text-color: #fff;
-            --tooltip-bg: #555;
-            --tooltip-text-color: #fff;
-            --error-color: #d9534f;
-            --warning-color: #f0ad4e;
-            --input-error-border: #d9534f;
-            --input-warning-border: #ef634a;
-            --results-bg: #e6ffed;
-            --results-border: #c3e6cb;
-            --results-strong-color: #155724;
-            --table-header-bg: #f9f9f9;
-            --table-cell-highlight-color: var(--primary-color);
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
-            line-height: 1.6;
-            margin: 0;
-            padding: 20px;
-            background-color: var(--secondary-color);
-            color: var(--text-color);
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
-            min-height: 100vh;
-        }
-        .container {
-            box-sizing: border-box;
-            width: 100%;
-            max-width: 700px;
-            background: var(--container-bg);
-            padding: 25px 30px;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-        }
-        h1 {
-            color: var(--text-color);
-            text-align: center;
-            margin-bottom: 10px;
-            font-size: 1.8em;
-        }
-        h2 {
-            color: var(--text-color);
-            text-align: left;
-            margin-top: 25px;
-            margin-bottom: 15px;
-            font-size: 1.3em;
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 8px;
-        }
-        label {
-            display: block;
-            margin-bottom: 6px;
-            font-weight: 600;
-            font-size: 0.95em;
-            color: #444;
-        }
-        input[type="number"], input[type="text"] {
-            width: 100%;
-            padding: 12px;
-            margin-bottom: 0;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            box-sizing: border-box;
-            font-size: 1em;
-            transition: border-color 0.3s, box-shadow 0.3s;
-        }
-        input[type="number"].input-error, input[type="text"].input-error {
-            border-color: var(--input-error-border) !important;
-            box-shadow: 0 0 0 0.2rem rgba(217, 83, 79, 0.25);
-        }
-        input[type="number"].input-warning, input[type="text"].input-warning {
-            border-color: var(--input-warning-border) !important;
-            box-shadow: 0 0 0 0.2rem rgba(239, 99, 74, 0.25);
-        }
-        .radio-group {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 20px;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-        .radio-group input[type="radio"] {
-            margin-right: 5px;
-            vertical-align: middle;
-        }
-        .radio-group label {
-            font-weight: normal;
-            font-size: 0.95em;
-            vertical-align: middle;
-            display: inline;
-        }
-        .results {
-            margin-top: 25px;
-            border-radius: 8px;
-            overflow: hidden;
-        }
-        .results h2 {
-            margin-top: 0;
-            border-bottom: none;
-            text-align: center;
-            font-size: 1.4em;
-            color: var(--results-strong-color);
-            padding: 15px;
-            background-color: var(--results-bg);
-            border-bottom: 1px solid var(--results-border);
-        }
-        .results-table {
-            width: 100%;
-            border-collapse: collapse;
-            background-color: var(--container-bg);
-        }
-        .results-table th, .results-table td {
-            padding: 12px 15px;
-            text-align: left;
-            border-bottom: 1px solid var(--border-color);
-        }
-        .results-table th {
-            background-color: var(--table-header-bg);
-            font-weight: 500;
-            color: #555;
-            width: 60%;
-        }
-        .results-table td {
-            font-weight: 600;
-            color: var(--text-color);
-            font-feature-settings: "tnum";
-        }
-        .results-table tr:last-child th,
-        .results-table tr:last-child td {
-            border-bottom: none;
-        }
-        .results-table .highlight-value {
-            font-size: 1.2em;
-            color: var(--table-cell-highlight-color);
-            font-weight: bold;
-        }
-        .hidden {
-            display: none !important;
-        }
-        .info {
-            font-size: 0.85em;
-            color: var(--light-text-color);
-            margin-top: 5px;
-            margin-bottom: 15px;
-        }
-        .page-info {
-            font-size: 1em;
-            color: var(--light-text-color);
-            margin-bottom: 20px;
-            text-align: center;
-        }
-        .scope-note {
-            margin: 0 0 22px;
-            padding: 12px 14px;
-            border: 1px solid #e0c36c;
-            border-radius: 6px;
-            background: #fff8df;
-            color: #4d421f;
-            font-size: 0.9em;
-        }
-        .footer {
-            text-align: center;
-            margin-top: 35px;
-            padding-top: 15px;
-            border-top: 1px solid var(--border-color);
-            font-size: 0.85em;
-            color: #777;
-        }
-        .footer a {
-            color: var(--primary-color);
-            text-decoration: none;
-        }
-        .footer a:hover {
-            text-decoration: underline;
-        }
-        .message-area {
-            margin-top: 15px;
-        }
-        .message {
-            font-weight: 500;
-            margin-bottom: 10px;
-            padding: 10px 15px;
-            border-radius: 6px;
-            text-align: left;
-        }
-        .message.error {
-            color: var(--button-text-color);
-            background-color: var(--error-color);
-        }
-         .message.warning {
-            color: var(--text-color);
-            background-color: var(--warning-color);
-            border: 1px solid #eea236;
-        }
-        .tab-container {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-end;
-            gap: 3px;
-            overflow: hidden;
-            margin-bottom: 20px;
-            border-bottom: 2px solid var(--primary-color);
-        }
-        .tab-button {
-            background-color: #e7e7e7;
-            color: #555;
-            border: 1px solid var(--border-color);
-            border-bottom: none;
-            cursor: pointer;
-            padding: 12px 18px;
-            transition: 0.3s;
-            font-size: 1em;
-            font-weight: 500;
-            border-radius: 8px 8px 0 0;
-        }
-        .tab-button:hover {
-            background-color: #d8d8d8;
-        }
-        .tab-button:focus-visible {
-            outline: 3px solid currentColor;
-            outline-offset: 2px;
-        }
-        .tab-button.active {
-            background-color: var(--primary-color);
-            color: var(--button-text-color);
-            border-color: var(--primary-color);
-            font-weight: bold;
-        }
-        .tab-content {
-            padding: 10px 5px;
-        }
-        .tooltip-container {
-            position: relative;
-            display: inline-block;
-            margin-left: 8px;
-            cursor: help;
-            vertical-align: middle;
-        }
-        .tooltip-container:focus-visible {
-            outline: 2px solid var(--primary-color);
-            outline-offset: 3px;
-            border-radius: 50%;
-        }
-        .tooltip-icon {
-            font-size: 0.8em;
-            border: 1px solid #999;
-            border-radius: 50%;
-            width: 18px;
-            height: 18px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            color: #444;
-            background-color: #e8e8e8;
-            font-weight: bold;
-        }
-        .tooltip-text {
-            visibility: hidden;
-            width: 280px;
-            background-color: var(--tooltip-bg);
-            color: var(--tooltip-text-color);
-            text-align: left;
-            font-weight: normal;
-            font-size: 0.9em;
-            line-height: 1.4;
-            border-radius: 6px;
-            padding: 10px;
-            position: absolute;
-            z-index: 10;
-            bottom: 130%;
-            left: 50%;
-            margin-left: -140px;
-            opacity: 0;
-            transition: opacity 0.2s ease-in-out, visibility 0s linear 0.2s;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-            white-space: pre-line;
-        }
-        .tooltip-text.show {
-            visibility: visible;
-            opacity: 1;
-            transition: opacity 0.2s ease-in-out;
-        }
-        .tooltip-text::after {
-            content: "";
-            position: absolute;
-            top: 100%;
-            left: 50%;
-            margin-left: -6px;
-            border-width: 6px;
-            border-style: solid;
-            border-color: var(--tooltip-bg) transparent transparent transparent;
-        }
-        .input-group {
-            margin-bottom: 20px;
-        }
-        .input-group label {
-            margin-bottom: 3px;
-            display: inline-block;
-        }
-        .input-field-container {
-            margin-top: 5px;
-        }
-    </style>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="container">
@@ -322,17 +12,17 @@
         <p class="page-info">Calculate the rendered luminance of an achromatic HLG signal for a nominal HLG display peak and viewing surround.</p>
         <p class="scope-note"><strong>Scope:</strong> This models the BT.2100 HLG reference display path. It is not a universal recommendation for PQ/HDR10 game paper-white, UI-white, or tone-mapping sliders.</p>
 
-        <div class="tab-container" role="tablist" aria-label="Calculator settings">
-            <button type="button" id="basicSettingsTab" class="tab-button active" role="tab" aria-selected="true" aria-controls="basicSettings" data-tab-target="basicSettings">Basic Settings</button>
-            <button type="button" id="advancedSettingsTab" class="tab-button" role="tab" aria-selected="false" aria-controls="advancedSettings" tabindex="-1" data-tab-target="advancedSettings">Advanced Settings</button>
+        <div class="tab-container" role="group" aria-label="Calculator settings">
+            <button type="button" id="basicSettingsTab" class="tab-button active" aria-pressed="true" aria-controls="basicSettings" data-tab-target="basicSettings">Basic Settings</button>
+            <button type="button" id="advancedSettingsTab" class="tab-button" aria-pressed="false" aria-controls="advancedSettings" data-tab-target="advancedSettings">Advanced Settings</button>
         </div>
 
-        <div id="basicSettings" class="tab-content" role="tabpanel" aria-labelledby="basicSettingsTab" aria-hidden="false">
+        <div id="basicSettings" class="tab-content">
             <h2>1. Viewing Environment</h2>
             <div class="radio-group">
                 <span>
                     <input type="radio" id="envLux" name="envType" value="lux" checked>
-                    <label for="envLux">Room Lux & Reflectivity</label>
+                    <label for="envLux">Room Lux &amp; Reflectivity</label>
                 </span>
                 <span>
                     <input type="radio" id="envNits" name="envType" value="nits">
@@ -344,7 +34,7 @@
                 <div>
                     <label for="roomLux">Room Illuminance (Lux)</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
 - Office (Sunny Day): 130 Lux
 - Office (Cloudy Day): 75 Lux
@@ -363,7 +53,7 @@
                  <div>
                     <label for="reflectivity">Surround Reflectivity (0.0 to 1.0)</label>
                      <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Common Reflectivity Estimates:
 - Fresh Matte White Wall: ~0.8 to 0.9
 - Light Grey / Off-White Wall: ~0.6 to 0.7
@@ -379,11 +69,11 @@
                 </div>
             </div>
 
-            <div id="nitsInput" class="hidden input-group">
+            <div id="nitsInput" class="input-group" hidden>
                 <div>
                     <label for="ambientNits">Surround Luminance (cd/m² or nits)</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
 - Office (Sunny Day): 25 cd/m²
 - Office (Cloudy Day): 15 cd/m²
@@ -403,7 +93,7 @@
                 <div>
                     <label for="peakNits">Nominal HLG Peak Luminance (L<sub>W</sub> at 100% HLG, cd/m²)</label>
                      <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Enter the measured achromatic luminance produced by a nominal 100% HLG signal in the exact display mode and window size being modeled.
 
 Do not substitute an advertised HDR peak, EDID/CTA maximum, Windows HDR Calibration maximum, or PQ review measurement unless it has been verified to equal the display's nominal 100% HLG output.
@@ -418,13 +108,13 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
             </div>
         </div>
 
-        <div id="advancedSettings" class="tab-content hidden" role="tabpanel" aria-labelledby="advancedSettingsTab" aria-hidden="true">
+        <div id="advancedSettings" class="tab-content" hidden>
             <h2>Advanced Settings</h2>
             <div class="input-group">
                  <div>
                     <label for="hlgSignalLevel">HLG Signal Level to Evaluate (%)</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">ITU-R BT.2408-9 identifies 75% HLG as the nominal HDR Reference White signal.
 
 A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation.
@@ -441,7 +131,7 @@ A custom value is evaluated as an arbitrary HLG signal level; it is not automati
                 <div>
                     <label for="blackLevelNits">Black Level Luminance (L<sub>B</sub>, cd/m²)</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Enter the measured minimum visible display luminance in the viewing conditions being modeled.
 
 BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 uses the idealized reference calculation with no black-level lift.
@@ -454,12 +144,12 @@ BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 u
                 </div>
             </div>
 
-            <div class="input-group" style="margin-top: 15px;">
+            <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="approximateQDOLEDBlack" style="vertical-align: middle; margin-right: 5px;">
-                    <label for="approximateQDOLEDBlack" style="display: inline; font-weight: normal;">Approximate QD-OLED Ambient Black Level (Experimental)</label>
+                    <input type="checkbox" id="approximateQDOLEDBlack">
+                    <label class="checkbox-label" for="approximateQDOLEDBlack">Approximate QD-OLED Ambient Black Level (Experimental)</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Experimental QD-OLED black-level estimate:
 L_B = max(0.0001, room lux × 0.002 cd/m² per lux)
 
@@ -469,26 +159,26 @@ This coefficient is not part of the ITU/EBU HLG model and varies with the displa
                 </div>
             </div>
 
-            <div class="input-group" style="margin-top: 15px;">
+            <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="forceExtendedGamma" style="vertical-align: middle; margin-right: 5px;">
-                    <label for="forceExtendedGamma" style="display: inline; font-weight: normal;">Force Extended Gamma Formula Always</label>
+                    <input type="checkbox" id="forceExtendedGamma">
+                    <label class="checkbox-label" for="forceExtendedGamma">Force Extended Gamma Formula Always</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">ITU-R BT.2100-3 Note 5f specifies a piecewise function for System Gamma based on Display Peak Luminance: one formula for the 400-2000 cd/m² range and an 'extended' formula for values outside this range.
 Enabling this option forces the continuous 'extended' formula (γ = 1.2 × κ^(log2(Lw/1000))) across all peak luminance values. Strict mode follows the published range selection; because the two formulas are not exactly equal, small jumps at 400 and 2000 cd/m² are expected. The forced extended mode avoids those jumps but deviates from the strict range recommendation.
                         </span>
                     </span>
                 </div>
-                <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.png" alt="Gamma Formula Comparison Plot" style="display: none; max-width: 100%; margin-top: 10px; border-radius: 4px; border: 1px solid var(--border-color);">
+                <img id="extendedGammaComparisonImage" class="comparison-image" src="extended_gamma_formula_comparison.png" alt="Gamma Formula Comparison Plot" hidden>
             </div>
 
-            <div class="input-group" style="margin-top: 15px;">
+            <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="showExtendedRangeLuminance" style="vertical-align: middle; margin-right: 5px;">
-                    <label for="showExtendedRangeLuminance" style="display: inline; font-weight: normal;">Show Calculated 109% HLG Signal Luminance</label>
+                    <input type="checkbox" id="showExtendedRangeLuminance">
+                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109% HLG Signal Luminance</label>
                     <span class="tooltip-container">
-                        <span class="tooltip-icon">?</span>
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Calculates and displays the luminance produced by a 109% HLG signal level, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
 This utilizes the "super-white" headroom defined in EBU R 103.
 The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
@@ -498,9 +188,9 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
             </div>
         </div>
 
-        <div id="messageArea" class="message-area" aria-label="Validation messages"></div>
+        <div id="messageArea" class="message-area"></div>
 
-        <div class="results hidden" id="resultsSection" aria-live="polite">
+        <div class="results" id="resultsSection" aria-live="polite" hidden>
             <h2>Results</h2>
             <table class="results-table">
                 <tbody>
@@ -528,7 +218,7 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
                         <th>Effective System Gamma</th>
                         <td id="resultEffectiveGamma"></td>
                     </tr>
-                    <tr id="luminanceAt109Row" class="hidden">
+                    <tr id="luminanceAt109Row" hidden>
                         <th>Luminance at 109% HLG Signal</th>
                         <td id="resultLuminanceAt109" class="highlight-value"></td>
                     </tr>
@@ -546,8 +236,7 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
         </div>
     </div>
 
-    <script src="hlg.js"></script>
-    <script src="app.js"></script>
+    <script type="module" src="app.js"></script>
 
 </body>
 </html>

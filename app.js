@@ -1,508 +1,363 @@
-const {
+import {
     HLG_EXTENDED_RANGE_SIGNAL,
     calculateBlackLevelLift,
     calculateSignalLuminance,
     calculateSurroundLuminance,
     calculateSystemGamma
-} = globalThis.HLGMath;
+} from './hlg.js';
 
 const QD_OLED_BLACK_RAISE_PER_LUX = 0.002;
 const MIN_EXPERIMENTAL_BLACK_NITS = 0.0001;
-const RESULT_PLACEHOLDER = '—';
+const PLACEHOLDER = '—';
+const byId = (id) => document.getElementById(id);
 
-const envLuxRadio = document.getElementById('envLux');
-const envNitsRadio = document.getElementById('envNits');
-const luxInputsDiv = document.getElementById('luxInputs');
-const luxReflectivityInputDiv = document.getElementById('luxReflectivityInput');
-const nitsInputDiv = document.getElementById('nitsInput');
-const resultsSection = document.getElementById('resultsSection');
-const messageArea = document.getElementById('messageArea');
-const roomLuxInput = document.getElementById('roomLux');
-const reflectivityInput = document.getElementById('reflectivity');
-const ambientNitsInput = document.getElementById('ambientNits');
-const peakNitsInput = document.getElementById('peakNits');
-const hlgSignalLevelInput = document.getElementById('hlgSignalLevel');
-const blackLevelNitsInput = document.getElementById('blackLevelNits');
-const approximateQDOLEDBlackCheckbox = document.getElementById('approximateQDOLEDBlack');
-const forceExtendedGammaCheckbox = document.getElementById('forceExtendedGamma');
-const extendedGammaComparisonImage = document.getElementById('extendedGammaComparisonImage');
-const showExtendedRangeLuminanceCheckbox = document.getElementById('showExtendedRangeLuminance');
-const luminanceAt109Row = document.getElementById('luminanceAt109Row');
-const resultSignalLabel = document.getElementById('resultSignalLabel');
-const resultMainLabel = document.getElementById('resultMainLabel');
-const resultHLGSignalUsedTd = document.getElementById('resultHLGSignalUsed');
-const resultSurroundLuminanceTd = document.getElementById('resultSurroundLuminance');
-const resultBlackLiftValue = document.getElementById('resultBlackLiftValue');
-const resultGammaOffsetTd = document.getElementById('resultGammaOffset');
-const resultDisplayBaseGammaTd = document.getElementById('resultDisplayBaseGamma');
-const resultEffectiveGammaTd = document.getElementById('resultEffectiveGamma');
-const resultLuminanceAt109Td = document.getElementById('resultLuminanceAt109');
-const resultSignalLuminanceTd = document.getElementById('resultSignalLuminance');
+const ui = {
+    envLux: byId('envLux'),
+    envNits: byId('envNits'),
+    luxInputs: byId('luxInputs'),
+    reflectivityGroup: byId('luxReflectivityInput'),
+    nitsInput: byId('nitsInput'),
+    roomLux: byId('roomLux'),
+    reflectivity: byId('reflectivity'),
+    ambientNits: byId('ambientNits'),
+    peakNits: byId('peakNits'),
+    signalLevel: byId('hlgSignalLevel'),
+    blackNits: byId('blackLevelNits'),
+    approximateQdOledBlack: byId('approximateQDOLEDBlack'),
+    forceExtendedGamma: byId('forceExtendedGamma'),
+    gammaComparison: byId('extendedGammaComparisonImage'),
+    showExtendedRange: byId('showExtendedRangeLuminance'),
+    extendedRangeRow: byId('luminanceAt109Row'),
+    messages: byId('messageArea'),
+    results: byId('resultsSection'),
+    resultSignalLabel: byId('resultSignalLabel'),
+    resultMainLabel: byId('resultMainLabel'),
+    resultSignal: byId('resultHLGSignalUsed'),
+    resultSurround: byId('resultSurroundLuminance'),
+    resultBeta: byId('resultBlackLiftValue'),
+    resultGammaOffset: byId('resultGammaOffset'),
+    resultBaseGamma: byId('resultDisplayBaseGamma'),
+    resultGamma: byId('resultEffectiveGamma'),
+    resultExtended: byId('resultLuminanceAt109'),
+    resultLuminance: byId('resultSignalLuminance')
+};
 
 const numericInputs = [
-    roomLuxInput,
-    reflectivityInput,
-    ambientNitsInput,
-    peakNitsInput,
-    hlgSignalLevelInput,
-    blackLevelNitsInput
+    ui.roomLux,
+    ui.reflectivity,
+    ui.ambientNits,
+    ui.peakNits,
+    ui.signalLevel,
+    ui.blackNits
 ];
 
-let previousManualBlackLevelNits = blackLevelNitsInput.value;
+const resultCells = [
+    ui.resultSignal,
+    ui.resultSurround,
+    ui.resultBeta,
+    ui.resultGammaOffset,
+    ui.resultBaseGamma,
+    ui.resultGamma,
+    ui.resultExtended,
+    ui.resultLuminance
+];
+
+let previousManualBlackNits = ui.blackNits.value;
 
 function addMessage(text, type = 'error') {
-    const messageDiv = document.createElement('div');
-    messageDiv.classList.add('message', type);
-    messageDiv.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    messageDiv.textContent = text;
-    messageArea.appendChild(messageDiv);
+    const message = document.createElement('div');
+    message.className = `message ${type}`;
+    message.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    message.textContent = text;
+    ui.messages.append(message);
 }
 
-function clearMessagesAndHighlights() {
-    messageArea.replaceChildren();
+function resetOutput() {
+    ui.messages.replaceChildren();
     numericInputs.forEach((input) => {
         input.classList.remove('input-error', 'input-warning');
         input.setAttribute('aria-invalid', 'false');
     });
-}
-
-function clearResults() {
-    [
-        resultHLGSignalUsedTd,
-        resultSurroundLuminanceTd,
-        resultBlackLiftValue,
-        resultGammaOffsetTd,
-        resultDisplayBaseGammaTd,
-        resultEffectiveGammaTd,
-        resultLuminanceAt109Td,
-        resultSignalLuminanceTd
-    ].forEach((element) => {
-        element.textContent = RESULT_PLACEHOLDER;
+    resultCells.forEach((cell) => {
+        cell.textContent = PLACEHOLDER;
     });
 
-    resultSignalLabel.textContent = 'Evaluated HLG Signal';
-    resultMainLabel.textContent = 'HDR Reference White Luminance (75% HLG)';
-    luminanceAt109Row.classList.add('hidden');
-    resultsSection.classList.add('hidden');
+    ui.resultSignalLabel.textContent = 'Evaluated HLG Signal';
+    ui.resultMainLabel.textContent = 'HDR Reference White Luminance (75% HLG)';
+    ui.extendedRangeRow.hidden = true;
+    ui.results.hidden = true;
 }
 
-function reportInputError(input, message) {
+function failInput(input, message) {
     input.classList.add('input-error');
     input.setAttribute('aria-invalid', 'true');
     addMessage(message);
+    return null;
 }
 
-function readFiniteNumber(input, label, options = {}) {
-    const rawValue = input.value.trim();
-    const value = Number(rawValue);
+function readNumber(input, label, { min = -Infinity, max = Infinity, exclusiveMin = false } = {}) {
+    const raw = input.value.trim();
+    const value = Number(raw);
 
-    if (rawValue === '' || !Number.isFinite(value)) {
-        reportInputError(input, `${label} must be a finite number.`);
-        return null;
+    if (raw === '' || !Number.isFinite(value)) {
+        return failInput(input, `${label} must be a finite number.`);
     }
-
-    if (options.greaterThan !== undefined && value <= options.greaterThan) {
-        reportInputError(
-            input,
-            `${label} must be greater than ${options.greaterThan}.`
-        );
-        return null;
+    if ((exclusiveMin && value <= min) || (!exclusiveMin && value < min)) {
+        const relation = exclusiveMin ? 'greater than' : 'at least';
+        return failInput(input, `${label} must be ${relation} ${min}.`);
     }
-
-    if (options.minimum !== undefined && value < options.minimum) {
-        reportInputError(
-            input,
-            `${label} must be at least ${options.minimum}.`
-        );
-        return null;
-    }
-
-    if (options.maximum !== undefined && value > options.maximum) {
-        reportInputError(
-            input,
-            `${label} must not exceed ${options.maximum}.`
-        );
-        return null;
+    if (value > max) {
+        return failInput(input, `${label} must not exceed ${max}.`);
     }
 
     return value;
 }
 
-function formatSignalPercent(value) {
+function formatPercent(value) {
     return Number(value.toFixed(3)).toString();
 }
 
-function setEnvironmentInputVisibility() {
-    const useLuxInputs = envLuxRadio.checked;
+function syncEnvironmentMode() {
+    const useLux = ui.envLux.checked;
+    ui.luxInputs.hidden = !useLux;
+    ui.reflectivityGroup.hidden = !useLux;
+    ui.nitsInput.hidden = useLux;
+    ui.approximateQdOledBlack.disabled = !useLux;
 
-    luxInputsDiv.classList.toggle('hidden', !useLuxInputs);
-    luxReflectivityInputDiv.classList.toggle('hidden', !useLuxInputs);
-    nitsInputDiv.classList.toggle('hidden', useLuxInputs);
-    approximateQDOLEDBlackCheckbox.disabled = !useLuxInputs;
-
-    if (!useLuxInputs && approximateQDOLEDBlackCheckbox.checked) {
-        approximateQDOLEDBlackCheckbox.checked = false;
-        blackLevelNitsInput.value = previousManualBlackLevelNits;
+    if (!useLux && ui.approximateQdOledBlack.checked) {
+        ui.approximateQdOledBlack.checked = false;
+        ui.blackNits.value = previousManualBlackNits;
     }
 
-    blackLevelNitsInput.disabled = approximateQDOLEDBlackCheckbox.checked;
+    ui.blackNits.disabled = ui.approximateQdOledBlack.checked;
 }
 
-function updateExperimentalBlackLevel(roomLux) {
-    if (!approximateQDOLEDBlackCheckbox.checked) {
-        return;
-    }
-
-    const estimatedBlack = Math.max(
+function estimateQdOledBlack(roomLux) {
+    return Math.max(
         MIN_EXPERIMENTAL_BLACK_NITS,
         roomLux * QD_OLED_BLACK_RAISE_PER_LUX
     );
-    blackLevelNitsInput.value = estimatedBlack.toFixed(7);
 }
 
-function calculateAndRenderResults() {
-    clearMessagesAndHighlights();
-    clearResults();
-
-    const peakNits = readFiniteNumber(
-        peakNitsInput,
-        'Nominal peak luminance',
-        { greaterThan: 0 }
-    );
-    const hlgSignalPercent = readFiniteNumber(
-        hlgSignalLevelInput,
-        'HLG signal level',
-        { minimum: 0, maximum: 100 }
-    );
-
-    let surroundNits = null;
-    let surroundDescription = '';
-    let roomLux = null;
-    let reflectivity = null;
-
-    if (envLuxRadio.checked) {
-        roomLux = readFiniteNumber(
-            roomLuxInput,
-            'Room illuminance',
-            { greaterThan: 0 }
-        );
-        reflectivity = readFiniteNumber(
-            reflectivityInput,
-            'Surround reflectivity',
-            { greaterThan: 0, maximum: 1 }
-        );
-
-        if (roomLux !== null && reflectivity !== null) {
-            surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
-            surroundDescription = `${surroundNits.toFixed(3)} cd/m²`;
-            updateExperimentalBlackLevel(roomLux);
-        }
-    } else {
-        surroundNits = readFiniteNumber(
-            ambientNitsInput,
+function readSurround() {
+    if (!ui.envLux.checked) {
+        const surroundNits = readNumber(
+            ui.ambientNits,
             'Ambient surround luminance',
-            { greaterThan: 0 }
+            { min: 0, exclusiveMin: true }
         );
-        if (surroundNits !== null) {
-            surroundDescription = `${surroundNits.toFixed(3)} cd/m² (direct input)`;
-        }
+        return surroundNits === null
+            ? null
+            : { surroundNits, description: `${surroundNits.toFixed(3)} cd/m² (direct input)` };
     }
 
-    const blackNits = readFiniteNumber(
-        blackLevelNitsInput,
-        'Black level luminance',
-        { minimum: 0 }
+    const roomLux = readNumber(
+        ui.roomLux,
+        'Room illuminance',
+        { min: 0, exclusiveMin: true }
+    );
+    const reflectivity = readNumber(
+        ui.reflectivity,
+        'Surround reflectivity',
+        { min: 0, max: 1, exclusiveMin: true }
     );
 
-    if (
-        peakNits === null
-        || hlgSignalPercent === null
-        || surroundNits === null
-        || blackNits === null
-    ) {
-        return;
+    if (roomLux === null || reflectivity === null) {
+        return null;
     }
 
+    if (ui.approximateQdOledBlack.checked) {
+        ui.blackNits.value = estimateQdOledBlack(roomLux).toFixed(7);
+    }
+
+    const surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
+    return {
+        surroundNits,
+        roomLux,
+        reflectivity,
+        description: `${surroundNits.toFixed(3)} cd/m²`
+    };
+}
+
+function readInputs() {
+    const peakNits = readNumber(
+        ui.peakNits,
+        'Nominal peak luminance',
+        { min: 0, exclusiveMin: true }
+    );
+    const signalPercent = readNumber(
+        ui.signalLevel,
+        'HLG signal level',
+        { min: 0, max: 100 }
+    );
+    const surround = readSurround();
+    const blackNits = readNumber(
+        ui.blackNits,
+        'Black level luminance',
+        { min: 0 }
+    );
+
+    if (peakNits === null || signalPercent === null || surround === null || blackNits === null) {
+        return null;
+    }
     if (blackNits >= peakNits) {
-        reportInputError(
-            blackLevelNitsInput,
+        return failInput(
+            ui.blackNits,
             'Black level luminance must be lower than nominal peak luminance.'
         );
-        return;
     }
 
-    const forceExtended = forceExtendedGammaCheckbox.checked;
-    let gamma;
-    let beta;
-
-    try {
-        gamma = calculateSystemGamma(peakNits, surroundNits, forceExtended);
-        beta = calculateBlackLevelLift(
-            blackNits,
-            peakNits,
-            gamma.effectiveGamma
-        );
-    } catch (error) {
-        reportInputError(blackLevelNitsInput, error.message);
-        return;
-    }
-
-    const signal = hlgSignalPercent / 100.0;
-    const signalLuminance = calculateSignalLuminance(
-        signal,
+    return {
         peakNits,
+        signalPercent,
+        blackNits,
+        forceExtended: ui.forceExtendedGamma.checked,
+        showExtendedRange: ui.showExtendedRange.checked,
+        ...surround
+    };
+}
+
+function calculate(inputs) {
+    const gamma = calculateSystemGamma(
+        inputs.peakNits,
+        inputs.surroundNits,
+        inputs.forceExtended
+    );
+    const beta = calculateBlackLevelLift(
+        inputs.blackNits,
+        inputs.peakNits,
+        gamma.effectiveGamma
+    );
+    const luminance = calculateSignalLuminance(
+        inputs.signalPercent / 100,
+        inputs.peakNits,
         gamma.effectiveGamma,
         beta
     );
-
-    const signalPercentLabel = formatSignalPercent(hlgSignalPercent);
-    const isReferenceWhiteSignal = Math.abs(hlgSignalPercent - 75.0) < 1e-9;
-
-    resultSignalLabel.textContent = isReferenceWhiteSignal
-        ? 'Nominal HDR Reference White Signal'
-        : 'Evaluated HLG Signal';
-    resultMainLabel.textContent = isReferenceWhiteSignal
-        ? 'HDR Reference White Luminance (75% HLG)'
-        : `Rendered Luminance at ${signalPercentLabel}% HLG`;
-    resultHLGSignalUsedTd.textContent = `${signalPercentLabel}%`;
-    resultSurroundLuminanceTd.textContent = surroundDescription;
-    resultBlackLiftValue.textContent = beta.toFixed(6);
-    resultDisplayBaseGammaTd.textContent = gamma.baseGamma.toFixed(4);
-    resultGammaOffsetTd.textContent = (
-        gamma.effectiveGamma - gamma.baseGamma
-    ).toFixed(4);
-    resultEffectiveGammaTd.textContent = gamma.effectiveGamma.toFixed(4);
-    resultSignalLuminanceTd.textContent = `${signalLuminance.toFixed(2)} cd/m²`;
-
-    if (showExtendedRangeLuminanceCheckbox.checked) {
-        const luminance109 = calculateSignalLuminance(
+    const extendedLuminance = inputs.showExtendedRange
+        ? calculateSignalLuminance(
             HLG_EXTENDED_RANGE_SIGNAL,
-            peakNits,
+            inputs.peakNits,
             gamma.effectiveGamma,
             beta
-        );
-        resultLuminanceAt109Td.textContent = `${luminance109.toFixed(2)} cd/m²`;
-        luminanceAt109Row.classList.remove('hidden');
+        )
+        : null;
+
+    return { gamma, beta, luminance, extendedLuminance };
+}
+
+function renderResults(inputs, output) {
+    const signalLabel = formatPercent(inputs.signalPercent);
+    const isReferenceWhite = Math.abs(inputs.signalPercent - 75) < 1e-9;
+
+    ui.resultSignalLabel.textContent = isReferenceWhite
+        ? 'Nominal HDR Reference White Signal'
+        : 'Evaluated HLG Signal';
+    ui.resultMainLabel.textContent = isReferenceWhite
+        ? 'HDR Reference White Luminance (75% HLG)'
+        : `Rendered Luminance at ${signalLabel}% HLG`;
+    ui.resultSignal.textContent = `${signalLabel}%`;
+    ui.resultSurround.textContent = inputs.description;
+    ui.resultBeta.textContent = output.beta.toFixed(6);
+    ui.resultBaseGamma.textContent = output.gamma.baseGamma.toFixed(4);
+    ui.resultGammaOffset.textContent = (
+        output.gamma.effectiveGamma - output.gamma.baseGamma
+    ).toFixed(4);
+    ui.resultGamma.textContent = output.gamma.effectiveGamma.toFixed(4);
+    ui.resultLuminance.textContent = `${output.luminance.toFixed(2)} cd/m²`;
+
+    if (output.extendedLuminance !== null) {
+        ui.resultExtended.textContent = `${output.extendedLuminance.toFixed(2)} cd/m²`;
+        ui.extendedRangeRow.hidden = false;
     }
 
-    resultsSection.classList.remove('hidden');
+    ui.results.hidden = false;
+    renderWarnings(inputs, isReferenceWhite);
+}
 
-    if (peakNits < 400 && !forceExtended) {
-        addMessage(
-            'Peak luminance is below 400 cd/m², so the BT.2100 extended-range gamma formula is being used.',
-            'warning'
-        );
-        peakNitsInput.classList.add('input-warning');
-    } else if (peakNits > 2000 && !forceExtended) {
-        addMessage(
-            'Peak luminance is above 2000 cd/m², so the BT.2100 extended-range gamma formula is being used.',
-            'warning'
-        );
-        peakNitsInput.classList.add('input-warning');
+function warn(input, message) {
+    input.classList.add('input-warning');
+    addMessage(message, 'warning');
+}
+
+function renderWarnings(inputs, isReferenceWhite) {
+    if (!inputs.forceExtended && inputs.peakNits < 400) {
+        warn(ui.peakNits, 'Peak luminance is below 400 cd/m²; the BT.2100 extended-range gamma formula is in use.');
+    } else if (!inputs.forceExtended && inputs.peakNits > 2000) {
+        warn(ui.peakNits, 'Peak luminance is above 2000 cd/m²; the BT.2100 extended-range gamma formula is in use.');
     }
 
-    if (!isReferenceWhiteSignal) {
-        addMessage(
-            '75% HLG is the nominal BT.2408 HDR Reference White signal; the custom signal level is being evaluated instead.',
-            'warning'
-        );
-        hlgSignalLevelInput.classList.add('input-warning');
+    if (!isReferenceWhite) {
+        warn(ui.signalLevel, '75% HLG is the nominal BT.2408 HDR Reference White signal; the selected signal is being evaluated instead.');
     }
 
-    if (approximateQDOLEDBlackCheckbox.checked) {
-        addMessage(
-            'The QD-OLED ambient-black estimate is experimental and is not part of the ITU/EBU HLG model.',
-            'warning'
-        );
-        blackLevelNitsInput.classList.add('input-warning');
+    if (ui.approximateQdOledBlack.checked) {
+        warn(ui.blackNits, 'The QD-OLED ambient-black estimate is experimental and is not part of the ITU/EBU HLG model.');
     }
 
-    if (envLuxRadio.checked && roomLux < 2.0) {
-        addMessage(
-            'Very low room illuminance makes the surround adaptation result sensitive to measurement error.',
-            'warning'
-        );
-        roomLuxInput.classList.add('input-warning');
+    if (inputs.roomLux !== undefined && inputs.roomLux < 2) {
+        warn(ui.roomLux, 'Very low room illuminance makes the surround result sensitive to measurement error.');
     }
-
-    if (envLuxRadio.checked && reflectivity < 0.01) {
-        addMessage(
-            'Very low surround reflectivity makes the luminance estimate sensitive to measurement error.',
-            'warning'
-        );
-        reflectivityInput.classList.add('input-warning');
+    if (inputs.reflectivity !== undefined && inputs.reflectivity < 0.01) {
+        warn(ui.reflectivity, 'Very low surround reflectivity makes the luminance estimate sensitive to measurement error.');
     }
 }
 
-function openTab(button) {
-    const targetId = button.dataset.tabTarget;
-
-    document.querySelectorAll('.tab-content').forEach((content) => {
-        const isActive = content.id === targetId;
-        content.classList.toggle('hidden', !isActive);
-        content.setAttribute('aria-hidden', String(!isActive));
-    });
-    document.querySelectorAll('.tab-button').forEach((tabButton) => {
-        const isActive = tabButton === button;
-        tabButton.classList.toggle('active', isActive);
-        tabButton.setAttribute('aria-selected', String(isActive));
-        tabButton.tabIndex = isActive ? 0 : -1;
-    });
-}
-
-function handleTabKeydown(event) {
-    const tabs = [...document.querySelectorAll('.tab-button')];
-    const currentIndex = tabs.indexOf(event.currentTarget);
-    let nextIndex = null;
-
-    if (event.key === 'ArrowRight') {
-        nextIndex = (currentIndex + 1) % tabs.length;
-    } else if (event.key === 'ArrowLeft') {
-        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-    } else if (event.key === 'Home') {
-        nextIndex = 0;
-    } else if (event.key === 'End') {
-        nextIndex = tabs.length - 1;
-    }
-
-    if (nextIndex === null) {
+function update() {
+    resetOutput();
+    const inputs = readInputs();
+    if (!inputs) {
         return;
     }
 
-    event.preventDefault();
-    tabs[nextIndex].focus();
-    openTab(tabs[nextIndex]);
+    try {
+        renderResults(inputs, calculate(inputs));
+    } catch (error) {
+        addMessage(error instanceof Error ? error.message : String(error));
+    }
 }
 
-function initializeTooltips() {
-    document.querySelectorAll('.tooltip-container').forEach((container, index) => {
-        const tooltipText = container.querySelector('.tooltip-text');
-        if (!tooltipText) {
-            return;
-        }
-
-        const tooltipId = `field-help-${index + 1}`;
-        let clickTimerId = null;
-        let isClickActive = false;
-        let isMouseOver = false;
-
-        container.tabIndex = 0;
-        container.setAttribute('role', 'button');
-        container.setAttribute('aria-label', 'Show field help');
-        container.setAttribute('aria-controls', tooltipId);
-        container.setAttribute('aria-expanded', 'false');
-        tooltipText.id = tooltipId;
-        tooltipText.setAttribute('role', 'tooltip');
-        tooltipText.setAttribute('aria-hidden', 'true');
-
-        const showTooltip = () => {
-            tooltipText.classList.add('show');
-            tooltipText.setAttribute('aria-hidden', 'false');
-            container.setAttribute('aria-expanded', 'true');
-        };
-
-        const hideTooltip = () => {
-            tooltipText.classList.remove('show');
-            tooltipText.setAttribute('aria-hidden', 'true');
-            container.setAttribute('aria-expanded', 'false');
-        };
-
-        const showTemporarily = () => {
-            clearTimeout(clickTimerId);
-            isClickActive = true;
-            showTooltip();
-
-            clickTimerId = setTimeout(() => {
-                isClickActive = false;
-                if (!isMouseOver && document.activeElement !== container) {
-                    hideTooltip();
-                }
-                clickTimerId = null;
-            }, 2000);
-        };
-
-        container.addEventListener('mouseenter', () => {
-            isMouseOver = true;
-            showTooltip();
-        });
-
-        container.addEventListener('mouseleave', () => {
-            isMouseOver = false;
-            if (!isClickActive && document.activeElement !== container) {
-                hideTooltip();
-            }
-        });
-
-        container.addEventListener('focus', showTooltip);
-        container.addEventListener('blur', () => {
-            isClickActive = false;
-            clearTimeout(clickTimerId);
-            hideTooltip();
-        });
-
-        container.addEventListener('click', (event) => {
-            event.stopPropagation();
-            showTemporarily();
-        });
-
-        container.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                showTemporarily();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                isClickActive = false;
-                clearTimeout(clickTimerId);
-                hideTooltip();
-                container.blur();
-            }
-        });
+function selectTab(button) {
+    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
+        const selected = tab === button;
+        tab.classList.toggle('active', selected);
+        tab.setAttribute('aria-pressed', String(selected));
+        byId(tab.dataset.tabTarget).hidden = !selected;
     });
 }
 
 function initialize() {
-    document.querySelectorAll('.tab-button').forEach((button) => {
-        button.addEventListener('click', () => openTab(button));
-        button.addEventListener('keydown', handleTabKeydown);
+    document.querySelectorAll('[data-tab-target]').forEach((button) => {
+        button.addEventListener('click', () => selectTab(button));
     });
 
-    envLuxRadio.addEventListener('change', () => {
-        setEnvironmentInputVisibility();
-        calculateAndRenderResults();
+    ui.envLux.addEventListener('change', () => {
+        syncEnvironmentMode();
+        update();
     });
-    envNitsRadio.addEventListener('change', () => {
-        setEnvironmentInputVisibility();
-        calculateAndRenderResults();
+    ui.envNits.addEventListener('change', () => {
+        syncEnvironmentMode();
+        update();
     });
+    numericInputs.forEach((input) => input.addEventListener('input', update));
 
-    numericInputs.forEach((input) => {
-        input.addEventListener('input', calculateAndRenderResults);
+    ui.forceExtendedGamma.addEventListener('change', () => {
+        ui.gammaComparison.hidden = !ui.forceExtendedGamma.checked;
+        update();
     });
-
-    forceExtendedGammaCheckbox.addEventListener('change', () => {
-        extendedGammaComparisonImage.style.display = forceExtendedGammaCheckbox.checked
-            ? 'block'
-            : 'none';
-        calculateAndRenderResults();
-    });
-    showExtendedRangeLuminanceCheckbox.addEventListener(
-        'change',
-        calculateAndRenderResults
-    );
-    approximateQDOLEDBlackCheckbox.addEventListener('change', () => {
-        if (approximateQDOLEDBlackCheckbox.checked) {
-            previousManualBlackLevelNits = blackLevelNitsInput.value;
+    ui.showExtendedRange.addEventListener('change', update);
+    ui.approximateQdOledBlack.addEventListener('change', () => {
+        if (ui.approximateQdOledBlack.checked) {
+            previousManualBlackNits = ui.blackNits.value;
         } else {
-            blackLevelNitsInput.value = previousManualBlackLevelNits;
+            ui.blackNits.value = previousManualBlackNits;
         }
-        setEnvironmentInputVisibility();
-        calculateAndRenderResults();
+        syncEnvironmentMode();
+        update();
     });
 
-    previousManualBlackLevelNits = blackLevelNitsInput.value;
-    setEnvironmentInputVisibility();
-    initializeTooltips();
-    calculateAndRenderResults();
+    syncEnvironmentMode();
+    update();
 }
 
-document.addEventListener('DOMContentLoaded', initialize);
+initialize();

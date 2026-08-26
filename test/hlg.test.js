@@ -1,10 +1,10 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
-const {
-    A_HLG,
-    B_HLG,
-    C_HLG,
+import {
+    HLG_A,
+    HLG_B,
+    HLG_C,
     HLG_EXTENDED_RANGE_SIGNAL,
     calculateBaseSystemGamma,
     calculateBlackLevelLift,
@@ -13,7 +13,7 @@ const {
     calculateSurroundLuminance,
     calculateSystemGamma,
     inverseHlgOetf
-} = require('../hlg.js');
+} from '../hlg.js';
 
 function assertApproximatelyEqual(actual, expected, tolerance = 1e-12) {
     const difference = Math.abs(actual - expected);
@@ -36,7 +36,7 @@ test('inverse HLG OETF uses the square branch through E prime 0.5', () => {
 test('inverse HLG OETF uses the logarithmic branch above E prime 0.5', () => {
     const ePrime = 0.55;
     const expected = (
-        Math.exp((ePrime - C_HLG) / A_HLG) + B_HLG
+        Math.exp((ePrime - HLG_C) / HLG_A) + HLG_B
     ) / 12.0;
 
     assertApproximatelyEqual(inverseHlgOetf(ePrime), expected);

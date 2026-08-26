@@ -1,170 +1,129 @@
-(function (root, factory) {
-    const api = factory();
+export const HLG_A = 0.17883277;
+export const HLG_B = 1 - 4 * HLG_A;
+export const HLG_C = 0.5 - HLG_A * Math.log(4 * HLG_A);
+export const HLG_EXTENDED_RANGE_SIGNAL = (1019 - 64) / (940 - 64);
 
-    if (typeof module === 'object' && module.exports) {
-        module.exports = api;
-    } else {
-        root.HLGMath = api;
+const REFERENCE_PEAK_NITS = 1000;
+const REFERENCE_SURROUND_NITS = 5;
+const REFERENCE_SYSTEM_GAMMA = 1.2;
+const PEAK_GAMMA_FACTOR = 1.111;
+const SURROUND_GAMMA_FACTOR = 0.98;
+
+function assertFinite(name, value) {
+    if (!Number.isFinite(value)) {
+        throw new RangeError(`${name} must be a finite number.`);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-    'use strict';
+}
 
-    const A_HLG = 0.17883277;
-    const B_HLG = 1.0 - 4.0 * A_HLG;
-    const C_HLG = 0.5 - A_HLG * Math.log(4.0 * A_HLG);
-    const LW_REF_NITS_GAMMA = 1000.0;
-    const GAMMA_REF_BASE_HLG = 1.2;
-    const KAPPA_HLG = 1.111;
-    const L_AMB_REF_NITS_GAMMA = 5.0;
-    const MU_HLG = 0.98;
-    const HLG_EXTENDED_RANGE_SIGNAL = (1019.0 - 64.0) / (940.0 - 64.0);
-
-    function requireFinite(name, value) {
-        if (!Number.isFinite(value)) {
-            throw new RangeError(`${name} must be a finite number.`);
-        }
+function assertPositive(name, value) {
+    assertFinite(name, value);
+    if (value <= 0) {
+        throw new RangeError(`${name} must be greater than zero.`);
     }
+}
 
-    function requirePositive(name, value) {
-        requireFinite(name, value);
-        if (value <= 0.0) {
-            throw new RangeError(`${name} must be greater than zero.`);
-        }
+export function inverseHlgOetf(signal) {
+    assertFinite('HLG signal', signal);
+    if (signal < 0) {
+        throw new RangeError('HLG signal must be non-negative.');
     }
 
-    function inverseHlgOetf(ePrime) {
-        requireFinite('HLG signal', ePrime);
-        if (ePrime < 0.0) {
-            throw new RangeError('HLG signal must be non-negative.');
-        }
-
-        if (ePrime <= 0.5) {
-            return (ePrime ** 2) / 3.0;
-        }
-
-        return (Math.exp((ePrime - C_HLG) / A_HLG) + B_HLG) / 12.0;
+    if (signal <= 0.5) {
+        return signal ** 2 / 3;
     }
 
-    function calculateSurroundLuminance(roomLux, reflectivity) {
-        requireFinite('Room illuminance', roomLux);
-        requireFinite('Surround reflectivity', reflectivity);
+    return (Math.exp((signal - HLG_C) / HLG_A) + HLG_B) / 12;
+}
 
-        if (roomLux < 0.0) {
-            throw new RangeError('Room illuminance must be non-negative.');
-        }
-        if (reflectivity < 0.0 || reflectivity > 1.0) {
-            throw new RangeError('Surround reflectivity must be between 0 and 1.');
-        }
+export function calculateSurroundLuminance(roomLux, reflectivity) {
+    assertFinite('Room illuminance', roomLux);
+    assertFinite('Surround reflectivity', reflectivity);
 
-        return (roomLux * reflectivity) / Math.PI;
+    if (roomLux < 0) {
+        throw new RangeError('Room illuminance must be non-negative.');
+    }
+    if (reflectivity < 0 || reflectivity > 1) {
+        throw new RangeError('Surround reflectivity must be between 0 and 1.');
     }
 
-    function calculateBaseSystemGamma(peakNits, forceExtended = false) {
-        requirePositive('Nominal peak luminance', peakNits);
+    return roomLux * reflectivity / Math.PI;
+}
 
-        if (!forceExtended && peakNits >= 400.0 && peakNits <= 2000.0) {
-            return GAMMA_REF_BASE_HLG
-                + 0.42 * Math.log10(peakNits / LW_REF_NITS_GAMMA);
-        }
+export function calculateBaseSystemGamma(peakNits, forceExtended = false) {
+    assertPositive('Nominal peak luminance', peakNits);
 
-        return GAMMA_REF_BASE_HLG
-            * Math.pow(KAPPA_HLG, Math.log2(peakNits / LW_REF_NITS_GAMMA));
+    if (!forceExtended && peakNits >= 400 && peakNits <= 2000) {
+        return REFERENCE_SYSTEM_GAMMA
+            + 0.42 * Math.log10(peakNits / REFERENCE_PEAK_NITS);
     }
 
-    function calculateSurroundGammaFactor(surroundNits) {
-        requirePositive('Surround luminance', surroundNits);
+    return REFERENCE_SYSTEM_GAMMA
+        * PEAK_GAMMA_FACTOR ** Math.log2(peakNits / REFERENCE_PEAK_NITS);
+}
 
-        return Math.pow(
-            MU_HLG,
-            Math.log2(surroundNits / L_AMB_REF_NITS_GAMMA)
-        );
+export function calculateSurroundGammaFactor(surroundNits) {
+    assertPositive('Surround luminance', surroundNits);
+    return SURROUND_GAMMA_FACTOR
+        ** Math.log2(surroundNits / REFERENCE_SURROUND_NITS);
+}
+
+export function calculateSystemGamma(peakNits, surroundNits, forceExtended = false) {
+    const baseGamma = calculateBaseSystemGamma(peakNits, forceExtended);
+    const surroundFactor = calculateSurroundGammaFactor(surroundNits);
+    const effectiveGamma = baseGamma * surroundFactor;
+
+    assertPositive('Effective system gamma', effectiveGamma);
+    return { baseGamma, surroundFactor, effectiveGamma };
+}
+
+export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
+    assertFinite('Black level luminance', blackNits);
+    assertPositive('Nominal peak luminance', peakNits);
+    assertPositive('System gamma', systemGamma);
+
+    if (blackNits < 0) {
+        throw new RangeError('Black level luminance must be non-negative.');
+    }
+    if (blackNits === 0) {
+        return 0;
+    }
+    if (blackNits >= peakNits) {
+        throw new RangeError('Black level luminance must be lower than nominal peak luminance.');
     }
 
-    function calculateSystemGamma(peakNits, surroundNits, forceExtended = false) {
-        const baseGamma = calculateBaseSystemGamma(peakNits, forceExtended);
-        const surroundFactor = calculateSurroundGammaFactor(surroundNits);
-        const effectiveGamma = baseGamma * surroundFactor;
-
-        requirePositive('Effective system gamma', effectiveGamma);
-
-        return Object.freeze({
-            baseGamma,
-            surroundFactor,
-            effectiveGamma
-        });
+    const beta = Math.sqrt(3 * (blackNits / peakNits) ** (1 / systemGamma));
+    if (!Number.isFinite(beta) || beta > 0.5) {
+        throw new RangeError('Black level is too high for the HLG low-light black-lift branch.');
     }
 
-    function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
-        requireFinite('Black level luminance', blackNits);
-        requirePositive('Nominal peak luminance', peakNits);
-        requirePositive('System gamma', systemGamma);
+    return beta;
+}
 
-        if (blackNits < 0.0) {
-            throw new RangeError('Black level luminance must be non-negative.');
-        }
-        if (blackNits === 0.0) {
-            return 0.0;
-        }
-        if (blackNits >= peakNits) {
-            throw new RangeError(
-                'Black level luminance must be lower than nominal peak luminance.'
-            );
-        }
+export function applyBlackLevelLift(signal, beta) {
+    assertFinite('HLG signal', signal);
+    assertFinite('Black-level lift', beta);
 
-        const beta = Math.sqrt(
-            3.0 * Math.pow(blackNits / peakNits, 1.0 / systemGamma)
-        );
-
-        if (!Number.isFinite(beta) || beta > 0.5) {
-            throw new RangeError(
-                'Black level is too high for the HLG low-light black-lift branch.'
-            );
-        }
-
-        return beta;
+    if (signal < 0) {
+        throw new RangeError('HLG signal must be non-negative.');
+    }
+    if (beta < 0 || beta >= 1) {
+        throw new RangeError('Black-level lift must be in the range [0, 1).');
     }
 
-    function applyBlackLevelLift(ePrime, beta) {
-        requireFinite('HLG signal', ePrime);
-        requireFinite('Black-level lift', beta);
+    return Math.max(0, (1 - beta) * signal + beta);
+}
 
-        if (ePrime < 0.0) {
-            throw new RangeError('HLG signal must be non-negative.');
-        }
-        if (beta < 0.0 || beta >= 1.0) {
-            throw new RangeError('Black-level lift must be in the range [0, 1).');
-        }
+export function calculateSignalLuminance(signal, peakNits, systemGamma, beta = 0) {
+    assertPositive('Nominal peak luminance', peakNits);
+    assertPositive('System gamma', systemGamma);
 
-        return Math.max(0.0, (1.0 - beta) * ePrime + beta);
+    const liftedSignal = applyBlackLevelLift(signal, beta);
+    const sceneLinearSignal = inverseHlgOetf(liftedSignal);
+    const luminance = peakNits * sceneLinearSignal ** systemGamma;
+
+    if (!Number.isFinite(luminance) || luminance < 0) {
+        throw new RangeError('Calculated luminance is outside the supported domain.');
     }
 
-    function calculateSignalLuminance(ePrime, peakNits, systemGamma, beta = 0.0) {
-        requirePositive('Nominal peak luminance', peakNits);
-        requirePositive('System gamma', systemGamma);
-
-        const liftedSignal = applyBlackLevelLift(ePrime, beta);
-        const sceneLinearSignal = inverseHlgOetf(liftedSignal);
-        const luminance = peakNits * Math.pow(sceneLinearSignal, systemGamma);
-
-        if (!Number.isFinite(luminance) || luminance < 0.0) {
-            throw new RangeError('Calculated luminance is outside the supported domain.');
-        }
-
-        return luminance;
-    }
-
-    return Object.freeze({
-        A_HLG,
-        B_HLG,
-        C_HLG,
-        HLG_EXTENDED_RANGE_SIGNAL,
-        applyBlackLevelLift,
-        calculateBaseSystemGamma,
-        calculateBlackLevelLift,
-        calculateSignalLuminance,
-        calculateSurroundGammaFactor,
-        calculateSurroundLuminance,
-        calculateSystemGamma,
-        inverseHlgOetf
-    });
-}));
+    return luminance;
+}

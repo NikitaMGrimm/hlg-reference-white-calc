@@ -1,9 +1,10 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const projectRoot = path.resolve(__dirname, '..');
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(projectRoot, 'app.js'), 'utf8');
 
@@ -16,7 +17,7 @@ test('all HTML IDs are unique and satisfy app references', () => {
     const uniqueIds = new Set(htmlIds);
     const appReferences = collectMatches(
         app,
-        /getElementById\('([^']+)'\)/g
+        /byId\('([^']+)'\)/g
     );
 
     assert.equal(uniqueIds.size, htmlIds.length, 'duplicate HTML ID found');
@@ -25,25 +26,26 @@ test('all HTML IDs are unique and satisfy app references', () => {
     }
 });
 
-test('static scripts load locally in dependency order', () => {
-    const hlgScript = '<script src="hlg.js"></script>';
-    const appScript = '<script src="app.js"></script>';
-    const hlgPosition = html.indexOf(hlgScript);
-    const appPosition = html.indexOf(appScript);
-
-    assert.ok(hlgPosition >= 0, 'hlg.js script tag is missing');
-    assert.ok(appPosition >= 0, 'app.js script tag is missing');
-    assert.ok(hlgPosition < appPosition, 'hlg.js must load before app.js');
+test('the browser entry point is a local ES module', () => {
+    const moduleScript = '<script type="module" src="app.js"></script>';
+    assert.ok(html.includes(moduleScript), 'app.js module script is missing');
 
     const scriptSources = collectMatches(html, /<script[^>]+src="([^"]+)"/g);
-    assert.deepEqual(scriptSources, ['hlg.js', 'app.js']);
+    assert.deepEqual(scriptSources, ['app.js']);
+    assert.match(app, /from '\.\/hlg\.js';/);
 });
 
 test('all local page assets exist', () => {
-    const assetSources = collectMatches(
-        html,
-        /<(?:script|img)[^>]+src="(?!https?:\/\/)([^"]+)"/g
-    );
+    const assetSources = [
+        ...collectMatches(
+            html,
+            /<(?:script|img)[^>]+src="(?!https?:\/\/)([^"]+)"/g
+        ),
+        ...collectMatches(
+            html,
+            /<link[^>]+href="(?!https?:\/\/)([^"]+)"/g
+        )
+    ];
 
     for (const source of assetSources) {
         assert.ok(
