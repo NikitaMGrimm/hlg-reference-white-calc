@@ -31,13 +31,13 @@ const luminanceAt109Row = document.getElementById('luminanceAt109Row');
 const resultSignalLabel = document.getElementById('resultSignalLabel');
 const resultMainLabel = document.getElementById('resultMainLabel');
 const resultHLGSignalUsedTd = document.getElementById('resultHLGSignalUsed');
-const resultLAmbTd = document.getElementById('resultLAmb');
+const resultSurroundLuminanceTd = document.getElementById('resultSurroundLuminance');
 const resultBlackLiftValue = document.getElementById('resultBlackLiftValue');
 const resultGammaOffsetTd = document.getElementById('resultGammaOffset');
 const resultDisplayBaseGammaTd = document.getElementById('resultDisplayBaseGamma');
 const resultEffectiveGammaTd = document.getElementById('resultEffectiveGamma');
 const resultLuminanceAt109Td = document.getElementById('resultLuminanceAt109');
-const resultPaperWhiteTd = document.getElementById('resultPaperWhite');
+const resultSignalLuminanceTd = document.getElementById('resultSignalLuminance');
 
 const numericInputs = [
     roomLuxInput,
@@ -53,6 +53,7 @@ let previousManualBlackLevelNits = blackLevelNitsInput.value;
 function addMessage(text, type = 'error') {
     const messageDiv = document.createElement('div');
     messageDiv.classList.add('message', type);
+    messageDiv.setAttribute('role', type === 'error' ? 'alert' : 'status');
     messageDiv.textContent = text;
     messageArea.appendChild(messageDiv);
 }
@@ -61,19 +62,20 @@ function clearMessagesAndHighlights() {
     messageArea.replaceChildren();
     numericInputs.forEach((input) => {
         input.classList.remove('input-error', 'input-warning');
+        input.setAttribute('aria-invalid', 'false');
     });
 }
 
 function clearResults() {
     [
         resultHLGSignalUsedTd,
-        resultLAmbTd,
+        resultSurroundLuminanceTd,
         resultBlackLiftValue,
         resultGammaOffsetTd,
         resultDisplayBaseGammaTd,
         resultEffectiveGammaTd,
         resultLuminanceAt109Td,
-        resultPaperWhiteTd
+        resultSignalLuminanceTd
     ].forEach((element) => {
         element.textContent = RESULT_PLACEHOLDER;
     });
@@ -86,6 +88,7 @@ function clearResults() {
 
 function reportInputError(input, message) {
     input.classList.add('input-error');
+    input.setAttribute('aria-invalid', 'true');
     addMessage(message);
 }
 
@@ -157,7 +160,7 @@ function updateExperimentalBlackLevel(roomLux) {
     blackLevelNitsInput.value = estimatedBlack.toFixed(7);
 }
 
-function calculatePaperWhite() {
+function calculateAndRenderResults() {
     clearMessagesAndHighlights();
     clearResults();
 
@@ -262,14 +265,14 @@ function calculatePaperWhite() {
         ? 'HDR Reference White Luminance (75% HLG)'
         : `Rendered Luminance at ${signalPercentLabel}% HLG`;
     resultHLGSignalUsedTd.textContent = `${signalPercentLabel}%`;
-    resultLAmbTd.textContent = surroundDescription;
+    resultSurroundLuminanceTd.textContent = surroundDescription;
     resultBlackLiftValue.textContent = beta.toFixed(6);
     resultDisplayBaseGammaTd.textContent = gamma.baseGamma.toFixed(4);
     resultGammaOffsetTd.textContent = (
         gamma.effectiveGamma - gamma.baseGamma
     ).toFixed(4);
     resultEffectiveGammaTd.textContent = gamma.effectiveGamma.toFixed(4);
-    resultPaperWhiteTd.textContent = `${signalLuminance.toFixed(2)} cd/m²`;
+    resultSignalLuminanceTd.textContent = `${signalLuminance.toFixed(2)} cd/m²`;
 
     if (showExtendedRangeLuminanceCheckbox.checked) {
         const luminance109 = calculateSignalLuminance(
@@ -306,14 +309,6 @@ function calculatePaperWhite() {
         hlgSignalLevelInput.classList.add('input-warning');
     }
 
-    if (blackNits >= 0.3) {
-        addMessage(
-            'The entered black level is high enough to produce substantial HLG black-level lift.',
-            'warning'
-        );
-        blackLevelNitsInput.classList.add('input-warning');
-    }
-
     if (approximateQDOLEDBlackCheckbox.checked) {
         addMessage(
             'The QD-OLED ambient-black estimate is experimental and is not part of the ITU/EBU HLG model.',
@@ -343,49 +338,124 @@ function openTab(button) {
     const targetId = button.dataset.tabTarget;
 
     document.querySelectorAll('.tab-content').forEach((content) => {
-        content.classList.toggle('hidden', content.id !== targetId);
+        const isActive = content.id === targetId;
+        content.classList.toggle('hidden', !isActive);
+        content.setAttribute('aria-hidden', String(!isActive));
     });
     document.querySelectorAll('.tab-button').forEach((tabButton) => {
-        tabButton.classList.toggle('active', tabButton === button);
+        const isActive = tabButton === button;
+        tabButton.classList.toggle('active', isActive);
+        tabButton.setAttribute('aria-selected', String(isActive));
+        tabButton.tabIndex = isActive ? 0 : -1;
     });
 }
 
+function handleTabKeydown(event) {
+    const tabs = [...document.querySelectorAll('.tab-button')];
+    const currentIndex = tabs.indexOf(event.currentTarget);
+    let nextIndex = null;
+
+    if (event.key === 'ArrowRight') {
+        nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft') {
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+        nextIndex = 0;
+    } else if (event.key === 'End') {
+        nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex === null) {
+        return;
+    }
+
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    openTab(tabs[nextIndex]);
+}
+
 function initializeTooltips() {
-    document.querySelectorAll('.tooltip-container').forEach((container) => {
+    document.querySelectorAll('.tooltip-container').forEach((container, index) => {
         const tooltipText = container.querySelector('.tooltip-text');
         if (!tooltipText) {
             return;
         }
 
+        const tooltipId = `field-help-${index + 1}`;
         let clickTimerId = null;
         let isClickActive = false;
         let isMouseOver = false;
 
+        container.tabIndex = 0;
+        container.setAttribute('role', 'button');
+        container.setAttribute('aria-label', 'Show field help');
+        container.setAttribute('aria-controls', tooltipId);
+        container.setAttribute('aria-expanded', 'false');
+        tooltipText.id = tooltipId;
+        tooltipText.setAttribute('role', 'tooltip');
+        tooltipText.setAttribute('aria-hidden', 'true');
+
+        const showTooltip = () => {
+            tooltipText.classList.add('show');
+            tooltipText.setAttribute('aria-hidden', 'false');
+            container.setAttribute('aria-expanded', 'true');
+        };
+
+        const hideTooltip = () => {
+            tooltipText.classList.remove('show');
+            tooltipText.setAttribute('aria-hidden', 'true');
+            container.setAttribute('aria-expanded', 'false');
+        };
+
+        const showTemporarily = () => {
+            clearTimeout(clickTimerId);
+            isClickActive = true;
+            showTooltip();
+
+            clickTimerId = setTimeout(() => {
+                isClickActive = false;
+                if (!isMouseOver && document.activeElement !== container) {
+                    hideTooltip();
+                }
+                clickTimerId = null;
+            }, 2000);
+        };
+
         container.addEventListener('mouseenter', () => {
             isMouseOver = true;
-            tooltipText.classList.add('show');
+            showTooltip();
         });
 
         container.addEventListener('mouseleave', () => {
             isMouseOver = false;
-            if (!isClickActive) {
-                tooltipText.classList.remove('show');
+            if (!isClickActive && document.activeElement !== container) {
+                hideTooltip();
             }
+        });
+
+        container.addEventListener('focus', showTooltip);
+        container.addEventListener('blur', () => {
+            isClickActive = false;
+            clearTimeout(clickTimerId);
+            hideTooltip();
         });
 
         container.addEventListener('click', (event) => {
             event.stopPropagation();
-            clearTimeout(clickTimerId);
-            isClickActive = true;
-            tooltipText.classList.add('show');
+            showTemporarily();
+        });
 
-            clickTimerId = setTimeout(() => {
+        container.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                showTemporarily();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
                 isClickActive = false;
-                if (!isMouseOver) {
-                    tooltipText.classList.remove('show');
-                }
-                clickTimerId = null;
-            }, 2000);
+                clearTimeout(clickTimerId);
+                hideTooltip();
+                container.blur();
+            }
         });
     });
 }
@@ -393,30 +463,31 @@ function initializeTooltips() {
 function initialize() {
     document.querySelectorAll('.tab-button').forEach((button) => {
         button.addEventListener('click', () => openTab(button));
+        button.addEventListener('keydown', handleTabKeydown);
     });
 
     envLuxRadio.addEventListener('change', () => {
         setEnvironmentInputVisibility();
-        calculatePaperWhite();
+        calculateAndRenderResults();
     });
     envNitsRadio.addEventListener('change', () => {
         setEnvironmentInputVisibility();
-        calculatePaperWhite();
+        calculateAndRenderResults();
     });
 
     numericInputs.forEach((input) => {
-        input.addEventListener('input', calculatePaperWhite);
+        input.addEventListener('input', calculateAndRenderResults);
     });
 
     forceExtendedGammaCheckbox.addEventListener('change', () => {
         extendedGammaComparisonImage.style.display = forceExtendedGammaCheckbox.checked
             ? 'block'
             : 'none';
-        calculatePaperWhite();
+        calculateAndRenderResults();
     });
     showExtendedRangeLuminanceCheckbox.addEventListener(
         'change',
-        calculatePaperWhite
+        calculateAndRenderResults
     );
     approximateQDOLEDBlackCheckbox.addEventListener('change', () => {
         if (approximateQDOLEDBlackCheckbox.checked) {
@@ -425,13 +496,13 @@ function initialize() {
             blackLevelNitsInput.value = previousManualBlackLevelNits;
         }
         setEnvironmentInputVisibility();
-        calculatePaperWhite();
+        calculateAndRenderResults();
     });
 
     previousManualBlackLevelNits = blackLevelNitsInput.value;
     setEnvironmentInputVisibility();
     initializeTooltips();
-    calculatePaperWhite();
+    calculateAndRenderResults();
 }
 
 document.addEventListener('DOMContentLoaded', initialize);
