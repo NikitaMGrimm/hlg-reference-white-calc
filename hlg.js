@@ -20,7 +20,7 @@
     const HLG_EXTENDED_RANGE_SIGNAL = (1019.0 - 64.0) / (940.0 - 64.0);
 
     function inverseHlgOetf(ePrime) {
-        if (ePrime <= (1.0 / Math.sqrt(3.0))) {
+        if (ePrime <= 0.5) {
             return (ePrime ** 2) / 3.0;
         }
 
