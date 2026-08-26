@@ -39,3 +39,47 @@ test('inverse HLG OETF remains continuous at E prime 0.5', () => {
     assert.ok(Math.abs(atBreakpoint - below) < 1e-9);
     assert.ok(Math.abs(above - atBreakpoint) < 1e-9);
 });
+
+test('calculation functions reject non-finite and zero-domain inputs', () => {
+    const {
+        calculateBaseSystemGamma,
+        calculateSurroundGammaFactor
+    } = require('../hlg.js');
+
+    assert.throws(() => inverseHlgOetf(Infinity), RangeError);
+    assert.throws(() => calculateBaseSystemGamma(0), RangeError);
+    assert.throws(() => calculateSurroundGammaFactor(0), RangeError);
+});
+
+test('black-level lift preserves the requested black and nominal peak', () => {
+    const {
+        calculateBlackLevelLift,
+        calculateSignalLuminance,
+        calculateSystemGamma
+    } = require('../hlg.js');
+
+    const peakNits = 1000;
+    const blackNits = 0.005;
+    const { effectiveGamma } = calculateSystemGamma(peakNits, 5);
+    const beta = calculateBlackLevelLift(blackNits, peakNits, effectiveGamma);
+
+    assertApproximatelyEqual(
+        calculateSignalLuminance(0, peakNits, effectiveGamma, beta),
+        blackNits,
+        1e-12
+    );
+    assertApproximatelyEqual(
+        calculateSignalLuminance(1, peakNits, effectiveGamma, beta),
+        peakNits,
+        1e-4
+    );
+});
+
+test('black-level lift rejects values outside its low-light branch', () => {
+    const { calculateBlackLevelLift } = require('../hlg.js');
+
+    assert.throws(
+        () => calculateBlackLevelLift(100, 1000, 1.2),
+        /low-light black-lift branch/
+    );
+});

@@ -1,11 +1,14 @@
 const {
     HLG_EXTENDED_RANGE_SIGNAL,
-    applyBlackLevelLift,
-    calculateBaseSystemGamma,
     calculateBlackLevelLift,
-    calculateSurroundGammaFactor,
-    inverseHlgOetf
+    calculateSignalLuminance,
+    calculateSurroundLuminance,
+    calculateSystemGamma
 } = globalThis.HLGMath;
+
+const QD_OLED_BLACK_RAISE_PER_LUX = 0.002;
+const MIN_EXPERIMENTAL_BLACK_NITS = 0.0001;
+const RESULT_PLACEHOLDER = '—';
 
 const envLuxRadio = document.getElementById('envLux');
 const envNitsRadio = document.getElementById('envNits');
@@ -19,97 +22,33 @@ const reflectivityInput = document.getElementById('reflectivity');
 const ambientNitsInput = document.getElementById('ambientNits');
 const peakNitsInput = document.getElementById('peakNits');
 const hlgSignalLevelInput = document.getElementById('hlgSignalLevel');
-
-const blackLevelInputGroupDiv = document.getElementById('blackLevelInputGroup');
 const blackLevelNitsInput = document.getElementById('blackLevelNits');
 const approximateQDOLEDBlackCheckbox = document.getElementById('approximateQDOLEDBlack');
-const blackLevelLiftResultRow = document.getElementById('blackLevelLiftResultRow');
-const resultBlackLiftValue = document.getElementById('resultBlackLiftValue');
 const forceExtendedGammaCheckbox = document.getElementById('forceExtendedGamma');
 const extendedGammaComparisonImage = document.getElementById('extendedGammaComparisonImage');
 const showExtendedRangeLuminanceCheckbox = document.getElementById('showExtendedRangeLuminance');
 const luminanceAt109Row = document.getElementById('luminanceAt109Row');
-const resultLuminanceAt109Td = document.getElementById('resultLuminanceAt109');
-
+const resultSignalLabel = document.getElementById('resultSignalLabel');
+const resultMainLabel = document.getElementById('resultMainLabel');
 const resultHLGSignalUsedTd = document.getElementById('resultHLGSignalUsed');
 const resultLAmbTd = document.getElementById('resultLAmb');
+const resultBlackLiftValue = document.getElementById('resultBlackLiftValue');
 const resultGammaOffsetTd = document.getElementById('resultGammaOffset');
 const resultDisplayBaseGammaTd = document.getElementById('resultDisplayBaseGamma');
 const resultEffectiveGammaTd = document.getElementById('resultEffectiveGamma');
+const resultLuminanceAt109Td = document.getElementById('resultLuminanceAt109');
 const resultPaperWhiteTd = document.getElementById('resultPaperWhite');
 
-let previousManualBlackLevelNits = blackLevelNitsInput.value;
-
-const allInputs = [
-    roomLuxInput, reflectivityInput, ambientNitsInput,
-    peakNitsInput, hlgSignalLevelInput, blackLevelNitsInput,
-    forceExtendedGammaCheckbox, showExtendedRangeLuminanceCheckbox,
-    approximateQDOLEDBlackCheckbox
+const numericInputs = [
+    roomLuxInput,
+    reflectivityInput,
+    ambientNitsInput,
+    peakNitsInput,
+    hlgSignalLevelInput,
+    blackLevelNitsInput
 ];
 
-function openTab(evt, tabName) {
-    let i, tabcontent, tablinks;
-    tabcontent = document.getElementsByClassName("tab-content");
-    for (i = 0; i < tabcontent.length; i++) {
-        tabcontent[i].classList.add("hidden");
-    }
-    tablinks = document.getElementsByClassName("tab-button");
-    for (i = 0; i < tablinks.length; i++) {
-        tablinks[i].classList.remove("active");
-    }
-    document.getElementById(tabName).classList.remove("hidden");
-    evt.currentTarget.classList.add("active");
-    calculatePaperWhite();
-}
-
-function toggleEnvInputType() {
-     if (envLuxRadio.checked) {
-        luxInputsDiv.classList.remove('hidden');
-        luxReflectivityInputDiv.classList.remove('hidden');
-        nitsInputDiv.classList.add('hidden');
-        approximateQDOLEDBlackCheckbox.disabled = false;
-    } else {
-        nitsInputDiv.classList.remove('hidden');
-        luxInputsDiv.classList.add('hidden');
-        luxReflectivityInputDiv.classList.add('hidden');
-        approximateQDOLEDBlackCheckbox.disabled = true;
-        if (approximateQDOLEDBlackCheckbox.checked) {
-            approximateQDOLEDBlackCheckbox.checked = false;
-            blackLevelNitsInput.disabled = false;
-            blackLevelNitsInput.value = previousManualBlackLevelNits;
-        }
-    }
-    calculatePaperWhite();
-}
-envLuxRadio.addEventListener('change', toggleEnvInputType);
-envNitsRadio.addEventListener('change', toggleEnvInputType);
-
-if (forceExtendedGammaCheckbox && extendedGammaComparisonImage) {
-    forceExtendedGammaCheckbox.addEventListener('change', function() {
-        extendedGammaComparisonImage.style.display = this.checked ? 'block' : 'none';
-    });
-}
-if (showExtendedRangeLuminanceCheckbox && luminanceAt109Row) {
-    showExtendedRangeLuminanceCheckbox.addEventListener('change', function() {
-        luminanceAt109Row.classList.toggle('hidden', !this.checked);
-        calculatePaperWhite();
-    });
-}
-
-if (approximateQDOLEDBlackCheckbox) {
-    approximateQDOLEDBlackCheckbox.addEventListener('change', function() {
-        if (this.checked) {
-            if (!blackLevelNitsInput.disabled) {
-                previousManualBlackLevelNits = blackLevelNitsInput.value;
-            }
-        } else {
-            blackLevelNitsInput.disabled = false;
-            blackLevelNitsInput.value = previousManualBlackLevelNits;
-        }
-        calculatePaperWhite();
-    });
-}
-
+let previousManualBlackLevelNits = blackLevelNitsInput.value;
 
 function addMessage(text, type = 'error') {
     const messageDiv = document.createElement('div');
@@ -119,222 +58,304 @@ function addMessage(text, type = 'error') {
 }
 
 function clearMessagesAndHighlights() {
-    messageArea.innerHTML = '';
-    allInputs.forEach(input => {
-        if (input) {
-            input.classList.remove('input-error', 'input-warning');
-        }
+    messageArea.replaceChildren();
+    numericInputs.forEach((input) => {
+        input.classList.remove('input-error', 'input-warning');
     });
+}
+
+function clearResults() {
+    [
+        resultHLGSignalUsedTd,
+        resultLAmbTd,
+        resultBlackLiftValue,
+        resultGammaOffsetTd,
+        resultDisplayBaseGammaTd,
+        resultEffectiveGammaTd,
+        resultLuminanceAt109Td,
+        resultPaperWhiteTd
+    ].forEach((element) => {
+        element.textContent = RESULT_PLACEHOLDER;
+    });
+
+    resultSignalLabel.textContent = 'Evaluated HLG Signal';
+    resultMainLabel.textContent = 'HDR Reference White Luminance (75% HLG)';
+    luminanceAt109Row.classList.add('hidden');
+    resultsSection.classList.add('hidden');
+}
+
+function reportInputError(input, message) {
+    input.classList.add('input-error');
+    addMessage(message);
+}
+
+function readFiniteNumber(input, label, options = {}) {
+    const rawValue = input.value.trim();
+    const value = Number(rawValue);
+
+    if (rawValue === '' || !Number.isFinite(value)) {
+        reportInputError(input, `${label} must be a finite number.`);
+        return null;
+    }
+
+    if (options.greaterThan !== undefined && value <= options.greaterThan) {
+        reportInputError(
+            input,
+            `${label} must be greater than ${options.greaterThan}.`
+        );
+        return null;
+    }
+
+    if (options.minimum !== undefined && value < options.minimum) {
+        reportInputError(
+            input,
+            `${label} must be at least ${options.minimum}.`
+        );
+        return null;
+    }
+
+    if (options.maximum !== undefined && value > options.maximum) {
+        reportInputError(
+            input,
+            `${label} must not exceed ${options.maximum}.`
+        );
+        return null;
+    }
+
+    return value;
+}
+
+function formatSignalPercent(value) {
+    return Number(value.toFixed(3)).toString();
+}
+
+function setEnvironmentInputVisibility() {
+    const useLuxInputs = envLuxRadio.checked;
+
+    luxInputsDiv.classList.toggle('hidden', !useLuxInputs);
+    luxReflectivityInputDiv.classList.toggle('hidden', !useLuxInputs);
+    nitsInputDiv.classList.toggle('hidden', useLuxInputs);
+    approximateQDOLEDBlackCheckbox.disabled = !useLuxInputs;
+
+    if (!useLuxInputs && approximateQDOLEDBlackCheckbox.checked) {
+        approximateQDOLEDBlackCheckbox.checked = false;
+        blackLevelNitsInput.value = previousManualBlackLevelNits;
+    }
+
+    blackLevelNitsInput.disabled = approximateQDOLEDBlackCheckbox.checked;
+}
+
+function updateExperimentalBlackLevel(roomLux) {
+    if (!approximateQDOLEDBlackCheckbox.checked) {
+        return;
+    }
+
+    const estimatedBlack = Math.max(
+        MIN_EXPERIMENTAL_BLACK_NITS,
+        roomLux * QD_OLED_BLACK_RAISE_PER_LUX
+    );
+    blackLevelNitsInput.value = estimatedBlack.toFixed(7);
 }
 
 function calculatePaperWhite() {
     clearMessagesAndHighlights();
-    resultsSection.classList.add('hidden');
+    clearResults();
 
-    if (!approximateQDOLEDBlackCheckbox.disabled && approximateQDOLEDBlackCheckbox.checked) {
-        blackLevelNitsInput.disabled = true;
-        const roomLuxForQDLb = parseFloat(roomLuxInput.value);
-        if (!isNaN(roomLuxForQDLb) && roomLuxForQDLb >= 0) {
-            const qdOledBlack = roomLuxForQDLb * (2.2 - 0.2) / 1000.0;
-            blackLevelNitsInput.value = Math.max(0.0001, qdOledBlack).toFixed(7);
-        } else {
-            blackLevelNitsInput.value = "";
-        }
-    } else if (!approximateQDOLEDBlackCheckbox.disabled && !approximateQDOLEDBlackCheckbox.checked) {
-         blackLevelNitsInput.disabled = false;
-    }
+    const peakNits = readFiniteNumber(
+        peakNitsInput,
+        'Nominal peak luminance',
+        { greaterThan: 0 }
+    );
+    const hlgSignalPercent = readFiniteNumber(
+        hlgSignalLevelInput,
+        'HLG signal level',
+        { minimum: 0, maximum: 100 }
+    );
 
-
-    let lAmbNits;
-    const peakNits = parseFloat(peakNitsInput.value);
-    const hlgSignalPercent = parseFloat(hlgSignalLevelInput.value);
-    let isValid = true;
-
-    if (isNaN(peakNits) || peakNits <= 0) {
-        addMessage("Display Peak Luminance must be a positive number.");
-        peakNitsInput.classList.add('input-error');
-        isValid = false;
-    }
-    if (isNaN(hlgSignalPercent) || hlgSignalPercent < 1 || hlgSignalPercent > 100) {
-        addMessage("HLG Signal Level for Paper White must be between 1 and 100.");
-        hlgSignalLevelInput.classList.add('input-error');
-        isValid = false;
-    }
-
-    const hlgSignalEPrimePaperWhite = hlgSignalPercent / 100.0;
+    let surroundNits = null;
+    let surroundDescription = '';
+    let roomLux = null;
+    let reflectivity = null;
 
     if (envLuxRadio.checked) {
-        const roomLux = parseFloat(roomLuxInput.value);
-        const reflectivity = parseFloat(reflectivityInput.value);
-        if (isNaN(roomLux) || roomLux < 0) {
-            addMessage("Room Lux must be a non-negative number.");
-            roomLuxInput.classList.add('input-error');
-            isValid = false;
-        }
-        if (isNaN(reflectivity) || reflectivity < 0 || reflectivity > 1.0) {
-            addMessage("Reflectivity must be between 0.0 and 1.0.");
-            reflectivityInput.classList.add('input-error');
-            isValid = false;
-        }
-        if (isValid) {
-            lAmbNits = (roomLux === 0 && reflectivity === 0) ? 0.00001 : (roomLux * reflectivity) / Math.PI;
-            if (lAmbNits <=0) lAmbNits = 0.00001;
-            resultLAmbTd.textContent = `${lAmbNits.toFixed(3)} cd/m²`;
+        roomLux = readFiniteNumber(
+            roomLuxInput,
+            'Room illuminance',
+            { greaterThan: 0 }
+        );
+        reflectivity = readFiniteNumber(
+            reflectivityInput,
+            'Surround reflectivity',
+            { greaterThan: 0, maximum: 1 }
+        );
 
-            if (reflectivity < 0.01 && reflectivity >= 0) {
-                addMessage("Warning: Surround Reflectivity is very low (< 0.01), potentially affecting calculations.", "warning");
-                reflectivityInput.classList.add('input-warning');
-            }
-            if (roomLux < 2 && roomLux >= 0) {
-                addMessage("Warning: Room Illuminance is very low (< 2 Lux), potentially affecting calculations.", "warning");
-                roomLuxInput.classList.add('input-warning');
-            }
+        if (roomLux !== null && reflectivity !== null) {
+            surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
+            surroundDescription = `${surroundNits.toFixed(3)} cd/m²`;
+            updateExperimentalBlackLevel(roomLux);
         }
     } else {
-        lAmbNits = parseFloat(ambientNitsInput.value);
-        if (isNaN(lAmbNits) || lAmbNits <= 0) {
-             addMessage("Ambient Nits must be a positive number.");
-             ambientNitsInput.classList.add('input-error');
-             isValid = false;
-        }
-        if (isValid) {
-            resultLAmbTd.textContent = `${lAmbNits.toFixed(2)} cd/m² (Directly Entered)`;
-            if (lAmbNits < 0.2 && lAmbNits > 0) {
-                 addMessage("Warning: Ambient Surround Luminance is very low (< 0.2 nits), potentially affecting calculations.", "warning");
-                 ambientNitsInput.classList.add('input-warning');
-            }
+        surroundNits = readFiniteNumber(
+            ambientNitsInput,
+            'Ambient surround luminance',
+            { greaterThan: 0 }
+        );
+        if (surroundNits !== null) {
+            surroundDescription = `${surroundNits.toFixed(3)} cd/m² (direct input)`;
         }
     }
-    if (isValid && lAmbNits <= 0) lAmbNits = 0.00001;
 
-    if (!isValid) {
-        resultPaperWhiteTd.textContent = "Error";
-        if (resultsSection.classList.contains('hidden')) resultsSection.classList.remove('hidden');
-        resultDisplayBaseGammaTd.textContent = "---";
-        resultGammaOffsetTd.textContent = "---";
-        resultEffectiveGammaTd.textContent = "---";
-        resultBlackLiftValue.textContent = "---";
-        resultLuminanceAt109Td.textContent = "---";
+    const blackNits = readFiniteNumber(
+        blackLevelNitsInput,
+        'Black level luminance',
+        { minimum: 0 }
+    );
+
+    if (
+        peakNits === null
+        || hlgSignalPercent === null
+        || surroundNits === null
+        || blackNits === null
+    ) {
         return;
     }
 
-    let gammaDisplayBase;
+    if (blackNits >= peakNits) {
+        reportInputError(
+            blackLevelNitsInput,
+            'Black level luminance must be lower than nominal peak luminance.'
+        );
+        return;
+    }
+
     const forceExtended = forceExtendedGammaCheckbox.checked;
+    let gamma;
+    let beta;
 
-    gammaDisplayBase = calculateBaseSystemGamma(peakNits, forceExtended);
-
-    const muFactor = calculateSurroundGammaFactor(lAmbNits);
-    const gammaEffective = gammaDisplayBase * muFactor;
-
-    let beta = 0;
-    const lBNits = parseFloat(blackLevelNitsInput.value);
-
-    if (isNaN(lBNits) || lBNits < 0) {
-        addMessage("Black Level Luminance (L_B) must be a non-negative number.");
-        blackLevelNitsInput.classList.add('input-error');
-        isValid = false;
-    } else if (lBNits > peakNits) {
-         addMessage("Black Level Luminance (L_B) cannot be greater than Display Peak Luminance.");
-         blackLevelNitsInput.classList.add('input-error');
-         isValid = false;
-    } else {
-        if (lBNits > 0 && peakNits > 0 && gammaEffective !== 0 && isFinite(gammaEffective)) {
-            beta = calculateBlackLevelLift(lBNits, peakNits, gammaEffective);
-            if (isNaN(beta) || !isFinite(beta)) beta = 0;
-        } else {
-            beta = 0;
-        }
-         if (lBNits >= 0.3 && peakNits > 0) {
-            addMessage("Warning: Black Level Luminance (L_B) is quite high (>= 0.3 cd/m²). This will significantly lift blacks.", "warning");
-            blackLevelNitsInput.classList.add('input-warning');
-        }
-    }
-    resultBlackLiftValue.textContent = beta.toFixed(6);
-
-    if (!isValid) {
-        resultPaperWhiteTd.textContent = "Error";
-        resultDisplayBaseGammaTd.textContent = gammaDisplayBase.toFixed(4);
-        resultGammaOffsetTd.textContent = (gammaEffective - gammaDisplayBase).toFixed(4);
-        resultEffectiveGammaTd.textContent = gammaEffective.toFixed(4);
-        resultLuminanceAt109Td.textContent = "Error";
-        resultsSection.classList.remove('hidden');
+    try {
+        gamma = calculateSystemGamma(peakNits, surroundNits, forceExtended);
+        beta = calculateBlackLevelLift(
+            blackNits,
+            peakNits,
+            gamma.effectiveGamma
+        );
+    } catch (error) {
+        reportInputError(blackLevelNitsInput, error.message);
         return;
     }
 
-    const ePrimeForPaperWhite = applyBlackLevelLift(
-        hlgSignalEPrimePaperWhite,
+    const signal = hlgSignalPercent / 100.0;
+    const signalLuminance = calculateSignalLuminance(
+        signal,
+        peakNits,
+        gamma.effectiveGamma,
         beta
     );
-    const EsPaperWhite = inverseHlgOetf(ePrimeForPaperWhite);
-    const paperWhiteLum = peakNits * Math.pow(EsPaperWhite, gammaEffective);
 
-    resultHLGSignalUsedTd.textContent = `${hlgSignalPercent.toFixed(0)} %`;
-    const surroundOffsetComponentDisplay = gammaEffective - gammaDisplayBase;
-    resultGammaOffsetTd.textContent = surroundOffsetComponentDisplay.toFixed(4);
-    resultDisplayBaseGammaTd.textContent = gammaDisplayBase.toFixed(4);
-    resultEffectiveGammaTd.textContent = gammaEffective.toFixed(4);
-    resultPaperWhiteTd.textContent = `${paperWhiteLum.toFixed(2)} cd/m²`;
+    const signalPercentLabel = formatSignalPercent(hlgSignalPercent);
+    const isReferenceWhiteSignal = Math.abs(hlgSignalPercent - 75.0) < 1e-9;
+
+    resultSignalLabel.textContent = isReferenceWhiteSignal
+        ? 'Nominal HDR Reference White Signal'
+        : 'Evaluated HLG Signal';
+    resultMainLabel.textContent = isReferenceWhiteSignal
+        ? 'HDR Reference White Luminance (75% HLG)'
+        : `Rendered Luminance at ${signalPercentLabel}% HLG`;
+    resultHLGSignalUsedTd.textContent = `${signalPercentLabel}%`;
+    resultLAmbTd.textContent = surroundDescription;
+    resultBlackLiftValue.textContent = beta.toFixed(6);
+    resultDisplayBaseGammaTd.textContent = gamma.baseGamma.toFixed(4);
+    resultGammaOffsetTd.textContent = (
+        gamma.effectiveGamma - gamma.baseGamma
+    ).toFixed(4);
+    resultEffectiveGammaTd.textContent = gamma.effectiveGamma.toFixed(4);
+    resultPaperWhiteTd.textContent = `${signalLuminance.toFixed(2)} cd/m²`;
 
     if (showExtendedRangeLuminanceCheckbox.checked) {
-        const ePrimeFor109 = applyBlackLevelLift(
+        const luminance109 = calculateSignalLuminance(
             HLG_EXTENDED_RANGE_SIGNAL,
+            peakNits,
+            gamma.effectiveGamma,
             beta
         );
-        const Es109 = inverseHlgOetf(ePrimeFor109);
-        const luminance109 = peakNits * Math.pow(Es109, gammaEffective);
         resultLuminanceAt109Td.textContent = `${luminance109.toFixed(2)} cd/m²`;
         luminanceAt109Row.classList.remove('hidden');
-    } else {
-        luminanceAt109Row.classList.add('hidden');
     }
 
     resultsSection.classList.remove('hidden');
 
     if (peakNits < 400 && !forceExtended) {
-        addMessage("Warning: Display Peak Luminance is below 400 cd/m². The ITU-R BT.2100-3 Note 5f uses the 'extended' gamma formula for this range. Results are using this extended formula.", "warning");
-         if(!peakNitsInput.classList.contains('input-warning')) peakNitsInput.classList.add('input-warning');
+        addMessage(
+            'Peak luminance is below 400 cd/m², so the BT.2100 extended-range gamma formula is being used.',
+            'warning'
+        );
+        peakNitsInput.classList.add('input-warning');
     } else if (peakNits > 2000 && !forceExtended) {
-         addMessage("Warning: Display Peak Luminance is above 2000 cd/m². The ITU-R BT.2100-3 Note 5f uses the 'extended' gamma formula for this range. Results are using this extended formula.", "warning");
-         if(!peakNitsInput.classList.contains('input-warning')) peakNitsInput.classList.add('input-warning');
+        addMessage(
+            'Peak luminance is above 2000 cd/m², so the BT.2100 extended-range gamma formula is being used.',
+            'warning'
+        );
+        peakNitsInput.classList.add('input-warning');
     }
 
-    if (paperWhiteLum < 80 && isValid) {
-        addMessage(`Warning: Calculated Paper White (${paperWhiteLum.toFixed(1)} cd/m²) is below the typical sRGB diffuse white of ~80 cd/m². Consider if HDR viewing is optimal.`, "warning");
-        if(!peakNitsInput.classList.contains('input-warning') && !peakNitsInput.classList.contains('input-error')) peakNitsInput.classList.add('input-warning');
-    }
-    if (hlgSignalPercent !== 75) {
-        addMessage("Warning: HLG Paper White Signal Level is not 75%. The ITU-R BT.2408-7 recommendation is 75% for diffuse white in HLG.", "warning");
+    if (!isReferenceWhiteSignal) {
+        addMessage(
+            '75% HLG is the nominal BT.2408 HDR Reference White signal; the custom signal level is being evaluated instead.',
+            'warning'
+        );
         hlgSignalLevelInput.classList.add('input-warning');
+    }
+
+    if (blackNits >= 0.3) {
+        addMessage(
+            'The entered black level is high enough to produce substantial HLG black-level lift.',
+            'warning'
+        );
+        blackLevelNitsInput.classList.add('input-warning');
+    }
+
+    if (approximateQDOLEDBlackCheckbox.checked) {
+        addMessage(
+            'The QD-OLED ambient-black estimate is experimental and is not part of the ITU/EBU HLG model.',
+            'warning'
+        );
+        blackLevelNitsInput.classList.add('input-warning');
+    }
+
+    if (envLuxRadio.checked && roomLux < 2.0) {
+        addMessage(
+            'Very low room illuminance makes the surround adaptation result sensitive to measurement error.',
+            'warning'
+        );
+        roomLuxInput.classList.add('input-warning');
+    }
+
+    if (envLuxRadio.checked && reflectivity < 0.01) {
+        addMessage(
+            'Very low surround reflectivity makes the luminance estimate sensitive to measurement error.',
+            'warning'
+        );
+        reflectivityInput.classList.add('input-warning');
     }
 }
 
-allInputs.forEach(input => {
-    if (input) {
-        input.addEventListener('input', calculatePaperWhite);
-        input.addEventListener('change', calculatePaperWhite);
-    }
-});
+function openTab(button) {
+    const targetId = button.dataset.tabTarget;
 
-document.addEventListener('DOMContentLoaded', () => {
-    previousManualBlackLevelNits = blackLevelNitsInput.value;
-    const activeTabButton = document.querySelector('.tab-button.active');
-    if (activeTabButton) {
-        activeTabButton.click();
-    }
-    toggleEnvInputType();
-    if (forceExtendedGammaCheckbox && extendedGammaComparisonImage) {
-         extendedGammaComparisonImage.style.display = forceExtendedGammaCheckbox.checked ? 'block' : 'none';
-    }
-    if (showExtendedRangeLuminanceCheckbox && luminanceAt109Row) {
-        luminanceAt109Row.classList.toggle('hidden', !showExtendedRangeLuminanceCheckbox.checked);
-    }
+    document.querySelectorAll('.tab-content').forEach((content) => {
+        content.classList.toggle('hidden', content.id !== targetId);
+    });
+    document.querySelectorAll('.tab-button').forEach((tabButton) => {
+        tabButton.classList.toggle('active', tabButton === button);
+    });
+}
 
-    blackLevelLiftResultRow.classList.remove('hidden');
-
-    const tooltipContainers = document.querySelectorAll('.tooltip-container');
-    tooltipContainers.forEach(container => {
+function initializeTooltips() {
+    document.querySelectorAll('.tooltip-container').forEach((container) => {
         const tooltipText = container.querySelector('.tooltip-text');
-        if (!tooltipText) return;
+        if (!tooltipText) {
+            return;
+        }
 
         let clickTimerId = null;
         let isClickActive = false;
@@ -354,21 +375,63 @@ document.addEventListener('DOMContentLoaded', () => {
 
         container.addEventListener('click', (event) => {
             event.stopPropagation();
-
             clearTimeout(clickTimerId);
-
-            isClickActive = true; 
-            tooltipText.classList.add('show'); 
+            isClickActive = true;
+            tooltipText.classList.add('show');
 
             clickTimerId = setTimeout(() => {
-                isClickActive = false; 
-                if (!isMouseOver) { 
-                    tooltipText.classList.remove('show'); 
+                isClickActive = false;
+                if (!isMouseOver) {
+                    tooltipText.classList.remove('show');
                 }
                 clickTimerId = null;
             }, 2000);
         });
     });
+}
 
+function initialize() {
+    document.querySelectorAll('.tab-button').forEach((button) => {
+        button.addEventListener('click', () => openTab(button));
+    });
+
+    envLuxRadio.addEventListener('change', () => {
+        setEnvironmentInputVisibility();
+        calculatePaperWhite();
+    });
+    envNitsRadio.addEventListener('change', () => {
+        setEnvironmentInputVisibility();
+        calculatePaperWhite();
+    });
+
+    numericInputs.forEach((input) => {
+        input.addEventListener('input', calculatePaperWhite);
+    });
+
+    forceExtendedGammaCheckbox.addEventListener('change', () => {
+        extendedGammaComparisonImage.style.display = forceExtendedGammaCheckbox.checked
+            ? 'block'
+            : 'none';
+        calculatePaperWhite();
+    });
+    showExtendedRangeLuminanceCheckbox.addEventListener(
+        'change',
+        calculatePaperWhite
+    );
+    approximateQDOLEDBlackCheckbox.addEventListener('change', () => {
+        if (approximateQDOLEDBlackCheckbox.checked) {
+            previousManualBlackLevelNits = blackLevelNitsInput.value;
+        } else {
+            blackLevelNitsInput.value = previousManualBlackLevelNits;
+        }
+        setEnvironmentInputVisibility();
+        calculatePaperWhite();
+    });
+
+    previousManualBlackLevelNits = blackLevelNitsInput.value;
+    setEnvironmentInputVisibility();
+    initializeTooltips();
     calculatePaperWhite();
-});
+}
+
+document.addEventListener('DOMContentLoaded', initialize);

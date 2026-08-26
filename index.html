@@ -302,8 +302,8 @@
         <p class="page-info">Calculate HLG diffuse white (paper white) and extended range (109%) luminance based on display peak brightness and viewing environment.</p>
 
         <div class="tab-container">
-            <button class="tab-button active" onclick="openTab(event, 'basicSettings')">Basic Settings</button>
-            <button class="tab-button" onclick="openTab(event, 'advancedSettings')">Advanced Settings</button>
+            <button type="button" class="tab-button active" data-tab-target="basicSettings">Basic Settings</button>
+            <button type="button" class="tab-button" data-tab-target="advancedSettings">Advanced Settings</button>
         </div>
 
         <div id="basicSettings" class="tab-content">
@@ -415,7 +415,7 @@ Adjusting this changes the target brightness for diffuse white.
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="1" max="100" value="75">
+                    <input type="number" id="hlgSignalLevel" min="0" max="100" step="0.1" value="75">
                      <p class="info">Default and ITU recommendation is 75%.</p>
                 </div>
             </div>
@@ -437,8 +437,8 @@ Setting to 0 effectively disables black level lift.
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0.0001">
-                    <p class="info">Enter display's minimum black luminance. Default 0.0001 (Dolby Cinema). 0 to disable.</p>
+                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0">
+                    <p class="info">Enter the measured minimum black luminance. The reference default is 0 cd/m².</p>
                 </div>
             </div>
 
@@ -493,7 +493,7 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
             <table class="results-table">
                 <tbody>
                     <tr>
-                        <th>Using HLG Paper White Signal</th>
+                        <th id="resultSignalLabel">Evaluated HLG Signal</th>
                         <td id="resultHLGSignalUsed"></td>
                     </tr>
                     <tr>
@@ -521,7 +521,7 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
                         <td id="resultLuminanceAt109" class="highlight-value"></td>
                     </tr>
                     <tr>
-                        <th>Recommended HLG Paper White (75% HLG)</th>
+                        <th id="resultMainLabel">HDR Reference White Luminance (75% HLG)</th>
                         <td id="resultPaperWhite" class="highlight-value"></td>
                     </tr>
                 </tbody>
