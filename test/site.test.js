@@ -75,3 +75,26 @@ test('reference defaults remain explicit and experimental mode stays off', () =>
     assert.ok(qdOledInput, 'QD-OLED experimental input is missing');
     assert.doesNotMatch(qdOledInput[0], /\bchecked\b/);
 });
+
+test('numeric defaults align with their spinner step grid', () => {
+    const inputs = collectMatches(html, /<input([^>]*type="number"[^>]*)>/g);
+
+    for (const attributes of inputs) {
+        const valueMatch = attributes.match(/\bvalue="([^"]+)"/);
+        const stepMatch = attributes.match(/\bstep="([^"]+)"/);
+        if (!valueMatch || !stepMatch || stepMatch[1] === 'any') {
+            continue;
+        }
+
+        const minMatch = attributes.match(/\bmin="([^"]+)"/);
+        const value = Number(valueMatch[1]);
+        const step = Number(stepMatch[1]);
+        const base = minMatch ? Number(minMatch[1]) : 0;
+        const stepsFromBase = (value - base) / step;
+
+        assert.ok(
+            Math.abs(stepsFromBase - Math.round(stepsFromBase)) < 1e-9,
+            `default ${value} is off the ${step} step grid from base ${base}`
+        );
+    }
+});
