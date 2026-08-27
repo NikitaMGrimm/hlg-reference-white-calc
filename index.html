@@ -10,187 +10,9 @@
     <div class="container">
         <h1>HLG Reference EOTF Calculator</h1>
         <p class="page-info">Calculate the rendered luminance of an achromatic HLG signal for a nominal HLG display peak and viewing surround.</p>
-        <p class="scope-note"><strong>Scope:</strong> This models the BT.2100 HLG reference display path. It is not a universal recommendation for PQ/HDR10 game paper-white, UI-white, or tone-mapping sliders.</p>
 
-        <div class="tab-container" role="group" aria-label="Calculator settings">
-            <button type="button" id="basicSettingsTab" class="tab-button active" aria-pressed="true" aria-controls="basicSettings" data-tab-target="basicSettings">Basic Settings</button>
-            <button type="button" id="advancedSettingsTab" class="tab-button" aria-pressed="false" aria-controls="advancedSettings" data-tab-target="advancedSettings">Advanced Settings</button>
-        </div>
-
-        <div id="basicSettings" class="tab-content">
-            <h2>1. Viewing Environment</h2>
-            <div class="radio-group">
-                <span>
-                    <input type="radio" id="envLux" name="envType" value="lux" checked>
-                    <label for="envLux">Room Lux &amp; Reflectivity</label>
-                </span>
-                <span>
-                    <input type="radio" id="envNits" name="envType" value="nits">
-                    <label for="envNits">Surround Luminance Directly</label>
-                </span>
-            </div>
-
-            <div id="luxInputs" class="input-group">
-                <div>
-                    <label for="roomLux">Room Illuminance (Lux)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
-- Office (Sunny Day): 130 Lux
-- Office (Cloudy Day): 75 Lux
-- Edit Suite: 50 Lux
-- Grading Suite: 25 Lux
-- Prod. Gallery/Dark Grading: 3 Lux
-(Perpendicular to the monitor surface)
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="roomLux" min="0" step="0.1" value="25">
-                </div>
-            </div>
-            <div id="luxReflectivityInput" class="input-group">
-                 <div>
-                    <label for="reflectivity">Surround Reflectivity (0.0 to 1.0)</label>
-                     <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Common Reflectivity Estimates:
-- Fresh Matte White Wall: ~0.8 to 0.9
-- Light Grey / Off-White Wall: ~0.6 to 0.7
-- ITU-R BT.2408-9 Table 5 assumes approximately 0.6 for light-coloured walls.
-- This estimate uses Ls = illuminance × reflectivity / π and assumes a diffuse Lambertian surround.
-- 18% Grey Card: 0.18
-- Darker surfaces have lower values.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="reflectivity" step="0.01" min="0" max="1" value="0.6">
-                </div>
-            </div>
-
-            <div id="nitsInput" class="input-group" hidden>
-                <div>
-                    <label for="ambientNits">Surround Luminance (cd/m² or nits)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
-- Office (Sunny Day): 25 cd/m²
-- Office (Cloudy Day): 15 cd/m²
-- Edit Suite: 10 cd/m²
-- Grading Suite: 5 cd/m²
-- Prod. Gallery/Dark Grading: 0.5 cd/m²
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                     <input type="number" id="ambientNits" min="0" step="0.001" value="5">
-                </div>
-            </div>
-
-            <h2>2. Display</h2>
-            <div class="input-group">
-                <div>
-                    <label for="peakNits">Nominal HLG Peak Luminance (L<sub>W</sub> at 100% HLG, cd/m²)</label>
-                     <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Enter the measured achromatic luminance produced by a nominal 100% HLG signal in the exact display mode and window size being modeled.
-
-Do not substitute an advertised HDR peak, EDID/CTA maximum, Windows HDR Calibration maximum, or PQ review measurement unless it has been verified to equal the display's nominal 100% HLG output.
-
-For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not the brighter 109% output.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="peakNits" min="0" step="1" value="1000">
-                </div>
-            </div>
-        </div>
-
-        <div id="advancedSettings" class="tab-content" hidden>
-            <h2>Advanced Settings</h2>
-            <div class="input-group">
-                 <div>
-                    <label for="hlgSignalLevel">HLG Signal Level to Evaluate (%)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">ITU-R BT.2408-9 identifies 75% HLG as the nominal HDR Reference White signal.
-
-A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="0" max="100" step="0.1" value="75">
-                     <p class="info">75% is the nominal BT.2408 HDR Reference White signal.</p>
-                </div>
-            </div>
-
-            <div id="blackLevelInputGroup" class="input-group">
-                <div>
-                    <label for="blackLevelNits">Black Level Luminance (L<sub>B</sub>, cd/m²)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Enter the measured minimum visible display luminance in the viewing conditions being modeled.
-
-BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 uses the idealized reference calculation with no black-level lift.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0">
-                    <p class="info">Enter the measured minimum black luminance. The reference default is 0 cd/m².</p>
-                </div>
-            </div>
-
-            <div class="input-group advanced-option">
-                <div>
-                    <input type="checkbox" id="approximateQDOLEDBlack">
-                    <label class="checkbox-label" for="approximateQDOLEDBlack">Approximate QD-OLED Ambient Black Level (Experimental)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Experimental QD-OLED black-level estimate:
-L_B = max(0.0001, room lux × 0.002 cd/m² per lux)
-
-This coefficient is not part of the ITU/EBU HLG model and varies with the display and lighting conditions. The option is off by default, overrides the manual L<sub>B</sub> input, and is only available with room-lux input.
-                        </span>
-                    </span>
-                </div>
-            </div>
-
-            <div class="input-group advanced-option">
-                <div>
-                    <input type="checkbox" id="forceExtendedGamma">
-                    <label class="checkbox-label" for="forceExtendedGamma">Force Extended Gamma Formula Always</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">ITU-R BT.2100-3 Note 5f specifies a piecewise function for System Gamma based on Display Peak Luminance: one formula for the 400-2000 cd/m² range and an 'extended' formula for values outside this range.
-Enabling this option forces the continuous 'extended' formula (γ = 1.2 × κ^(log2(Lw/1000))) across all peak luminance values. Strict mode follows the published range selection; because the two formulas are not exactly equal, small jumps at 400 and 2000 cd/m² are expected. The forced extended mode avoids those jumps but deviates from the strict range recommendation.
-                        </span>
-                    </span>
-                </div>
-                <img id="extendedGammaComparisonImage" class="comparison-image" src="extended_gamma_formula_comparison_v2.png" alt="HLG system gamma comparison: BT.2100 piecewise and extended formulas" hidden>
-            </div>
-
-            <div class="input-group advanced-option">
-                <div>
-                    <input type="checkbox" id="showExtendedRangeLuminance">
-                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109% HLG Signal Luminance</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Calculates and displays the luminance produced by a 109% HLG signal level, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
-This utilizes the "super-white" headroom defined in EBU R 103.
-The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
-                        </span>
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <div id="messageArea" class="message-area"></div>
-
-        <div class="results" id="resultsSection" aria-live="polite" hidden>
+        <div class="output-area">
+        <div class="results" id="resultsSection" aria-live="polite" data-stable-layout>
             <h2>Results</h2>
             <table class="results-table">
                 <tbody>
@@ -228,7 +50,184 @@ The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
                     </tr>
                 </tbody>
             </table>
+            <div id="messageArea" class="message-area" aria-label="Calculation status"></div>
         </div>
+        </div>
+
+        <div id="basicSettings" class="tab-content">
+            <h2>Display</h2>
+            <div class="input-group">
+                <div>
+                    <label for="peakNits">Nominal HLG Peak Luminance (L<sub>W</sub>, cd/m²)</label>
+                     <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Enter the measured achromatic luminance produced by a nominal 100% HLG signal in the exact display mode and window size being modeled.
+
+Do not substitute an advertised HDR peak, EDID/CTA maximum, Windows HDR Calibration maximum, or PQ review measurement unless it has been verified to equal the display's nominal 100% HLG output.
+
+For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not the brighter 109% output.
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                    <input type="number" id="peakNits" min="0" step="1" value="1000">
+                </div>
+            </div>
+
+            <h2>Viewing Environment</h2>
+            <div class="radio-group">
+                <span>
+                    <input type="radio" id="envLux" name="envType" value="lux" checked>
+                    <label for="envLux">Room Lux &amp; Reflectivity</label>
+                </span>
+                <span>
+                    <input type="radio" id="envNits" name="envType" value="nits">
+                    <label for="envNits">Surround Luminance Directly</label>
+                </span>
+            </div>
+
+            <div class="environment-inputs">
+            <div id="luxInputs" class="input-group">
+                <div>
+                    <label for="roomLux">Room Illuminance (Lux)</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
+- Office (Sunny Day): 130 Lux
+- Office (Cloudy Day): 75 Lux
+- Edit Suite: 50 Lux
+- Grading Suite: 25 Lux
+- Prod. Gallery/Dark Grading: 3 Lux
+(Perpendicular to the monitor surface)
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                    <input type="number" id="roomLux" min="0" step="1" value="25">
+                </div>
+            </div>
+            <div id="luxReflectivityInput" class="input-group">
+                 <div>
+                    <label for="reflectivity">Surround Reflectivity (0.0 to 1.0)</label>
+                     <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Common Reflectivity Estimates:
+- Fresh Matte White Wall: ~0.8 to 0.9
+- Light Grey / Off-White Wall: ~0.6 to 0.7
+- ITU-R BT.2408-9 Table 5 assumes approximately 0.6 for light-coloured walls.
+- This estimate uses Ls = illuminance × reflectivity / π and assumes a diffuse Lambertian surround.
+- 18% Grey Card: 0.18
+- Darker surfaces have lower values.
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                    <input type="number" id="reflectivity" step="0.01" min="0" max="1" value="0.6">
+                </div>
+            </div>
+
+            <div id="nitsInput" class="input-group" hidden>
+                <div>
+                    <label for="ambientNits">Surround Luminance (cd/m² or nits)</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
+- Office (Sunny Day): 25 cd/m²
+- Office (Cloudy Day): 15 cd/m²
+- Edit Suite: 10 cd/m²
+- Grading Suite: 5 cd/m²
+- Prod. Gallery/Dark Grading: 0.5 cd/m²
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                     <input type="number" id="ambientNits" min="0" step="1" value="5">
+                </div>
+            </div>
+            </div>
+
+        </div>
+
+        <details class="advanced-settings-disclosure">
+            <summary>Advanced Settings</summary>
+            <div id="advancedSettings" class="tab-content">
+            <div class="input-group">
+                 <div>
+                    <label for="hlgSignalLevel">HLG Signal Level to Evaluate (%)</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">ITU-R BT.2408-9 identifies 75% HLG as the nominal HDR Reference White signal.
+
+A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation. The reference default is 75%.
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                    <input type="number" id="hlgSignalLevel" min="0" max="100" step="0.1" value="75">
+                </div>
+            </div>
+
+            <div id="blackLevelInputGroup" class="input-group">
+                <div>
+                    <label for="blackLevelNits">Black Level Luminance (L<sub>B</sub>, cd/m²)</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Enter the measured minimum visible display luminance in the viewing conditions being modeled.
+
+BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 uses the idealized reference calculation with no black-level lift and is the reference default.
+                        </span>
+                    </span>
+                </div>
+                <div class="input-field-container">
+                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0">
+                </div>
+            </div>
+
+            <div class="input-group advanced-option">
+                <div>
+                    <input type="checkbox" id="approximateQDOLEDBlack">
+                    <label class="checkbox-label" for="approximateQDOLEDBlack">Approximate QD-OLED Ambient Black Level</label>
+                    <span id="qdOledExperimentalWarning" class="inline-warning" hidden>Experimental</span>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Experimental QD-OLED black-level estimate:
+L_B = max(0.0001, room lux × 0.002 cd/m² per lux)
+
+This coefficient is not part of the ITU/EBU HLG model and varies with the display and lighting conditions. The option is off by default, overrides the manual L<sub>B</sub> input, and is only available with room-lux input.
+                        </span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="input-group advanced-option">
+                <div>
+                    <input type="checkbox" id="showExtendedRangeLuminance">
+                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109% HLG Signal Luminance</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">Calculates and displays the luminance produced by a 109% HLG signal level, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
+This utilizes the "super-white" headroom defined in EBU R 103.
+The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
+                        </span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="input-group advanced-option">
+                <div>
+                    <input type="checkbox" id="forceExtendedGamma">
+                    <label class="checkbox-label" for="forceExtendedGamma">Force Extended Gamma Formula Always</label>
+                    <span class="tooltip-container">
+                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
+                        <span class="tooltip-text">ITU-R BT.2100-3 Note 5f specifies a piecewise function for System Gamma based on Display Peak Luminance: one formula for the 400-2000 cd/m² range and an 'extended' formula for values outside this range.
+Enabling this option forces the continuous 'extended' formula (γ = 1.2 × κ^(log2(Lw/1000))) across all peak luminance values. Strict mode follows the published range selection; because the two formulas are not exactly equal, small jumps at 400 and 2000 cd/m² are expected. The forced extended mode avoids those jumps but deviates from the strict range recommendation.
+                        </span>
+                    </span>
+                </div>
+                <img id="extendedGammaComparisonImage" class="comparison-image" src="extended_gamma_formula_comparison_v2.png" alt="HLG system gamma comparison: BT.2100 piecewise and extended formulas" hidden>
+            </div>
+            </div>
+        </details>
 
         <div class="footer">
             <p>Based on ITU-R BT.2100-3, BT.2390-12, BT.2408-9, EBU R 167 v1.1, and EBU R 103.</p>

@@ -11,6 +11,201 @@ const MIN_EXPERIMENTAL_BLACK_NITS = 0.0001;
 const PLACEHOLDER = '—';
 const byId = (id) => document.getElementById(id);
 
+const NUMBER_CONTROL_STYLES = `
+.number-control{display:flex;align-items:stretch;width:100%;min-width:0}
+.number-stepper{display:flex;flex:0 0 22px;flex-direction:column;min-height:0;margin-right:-1px}
+.number-step{flex:1 1 50%;min-height:0;margin:0;padding:0;border:1px solid var(--line,#84919a);border-radius:0;background:var(--paper,#f5f5f5);color:var(--muted,#5f6b73);cursor:pointer;font:700 10px/1 Arial,sans-serif}
+.number-step:first-child{border-radius:2px 0 0 0}
+.number-step:last-child{border-top:0;border-radius:0 0 0 2px}
+.number-step:hover:not(:disabled){background:var(--canvas,#e7e9ea);color:var(--ink,#26333d)}
+.number-step:focus-visible{position:relative;z-index:1;outline:2px dotted currentColor;outline-offset:1px}
+.number-step:disabled{cursor:not-allowed;opacity:.42}
+.number-step-icon{display:block;width:8px;height:14px;margin:auto;fill:currentColor;pointer-events:none}
+.number-step[data-number-step=down] .number-step-icon{transform:rotate(180deg)}
+.number-control>input[type=number]{flex:1 1 auto;min-width:0;width:auto}
+.number-control>input[type=number]{-moz-appearance:textfield}
+.number-control>input[type=number]::-webkit-inner-spin-button,
+.number-control>input[type=number]::-webkit-outer-spin-button{margin:0;-webkit-appearance:none}
+.parenthetical{display:inline-block!important;white-space:nowrap}
+`;
+
+function ensureCalculatorEnhancementStyles() {
+    if (document.querySelector('style[data-calculator-enhancements]')) {
+        return;
+    }
+
+    const style = document.createElement('style');
+    style.dataset.calculatorEnhancements = '';
+    style.textContent = NUMBER_CONTROL_STYLES;
+    document.head.append(style);
+}
+
+function getInputLabel(input) {
+    const label = input.id
+        ? [...document.querySelectorAll('label')].find((candidate) => candidate.htmlFor === input.id)
+        : input.closest('label');
+    const labelCopy = label?.cloneNode(true);
+    labelCopy?.querySelectorAll('.tooltip-container, .tooltip-text').forEach((tooltip) => tooltip.remove());
+    const text = labelCopy?.textContent?.replace(/\s+/g, ' ').trim();
+    return text || 'value';
+}
+
+function updateNumberControlState(input = null) {
+    const controls = input
+        ? [input.closest('.number-control')]
+        : [...document.querySelectorAll('.number-control')];
+
+    controls.forEach((control) => {
+        if (!control) {
+            return;
+        }
+
+        const numberInput = control.querySelector('input[type="number"]');
+        if (!numberInput) {
+            return;
+        }
+
+        const value = numberInput.value === '' ? NaN : numberInput.valueAsNumber;
+        const min = numberInput.min === '' ? -Infinity : Number(numberInput.min);
+        const max = numberInput.max === '' ? Infinity : Number(numberInput.max);
+        const stepButtons = control.querySelectorAll('.number-step');
+
+        stepButtons.forEach((button) => {
+            const direction = button.dataset.numberStep === 'up' ? 1 : -1;
+            const atBoundary = Number.isFinite(value) && (
+                (direction < 0 && value <= min) ||
+                (direction > 0 && value >= max)
+            );
+            button.disabled = numberInput.disabled || atBoundary;
+        });
+    });
+}
+
+function initializeNumberControls() {
+    ensureCalculatorEnhancementStyles();
+
+    document.querySelectorAll('input[type="number"]').forEach((input) => {
+        if (input.closest('.number-control')) {
+            return;
+        }
+
+        const control = document.createElement('span');
+        control.className = 'number-control';
+        input.parentNode.insertBefore(control, input);
+        control.append(input);
+
+        const stepper = document.createElement('span');
+        stepper.className = 'number-stepper';
+        stepper.setAttribute('aria-label', `${getInputLabel(input)} controls`);
+
+        const makeStepButton = (direction, action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'number-step';
+            button.dataset.numberStep = direction;
+            button.setAttribute('aria-label', `${action} ${getInputLabel(input)}`);
+
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            icon.classList.add('number-step-icon');
+            icon.setAttribute('viewBox', '0 0 8 14');
+            icon.setAttribute('aria-hidden', 'true');
+            icon.setAttribute('focusable', 'false');
+
+            const iconShape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            iconShape.setAttribute('d', 'M1 9 4 5 7 9Z');
+            icon.append(iconShape);
+            button.append(icon);
+            button.addEventListener('click', () => {
+                if (input.disabled) {
+                    return;
+                }
+
+                try {
+                    if (direction === 'up') {
+                        input.stepUp();
+                    } else {
+                        input.stepDown();
+                    }
+                } catch {
+                    return;
+                }
+
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            return button;
+        };
+
+        stepper.append(
+            makeStepButton('up', 'Increase'),
+            makeStepButton('down', 'Decrease')
+        );
+        control.prepend(stepper);
+
+        input.addEventListener('input', () => updateNumberControlState(input));
+        input.addEventListener('change', () => updateNumberControlState(input));
+        updateNumberControlState(input);
+    });
+}
+
+function wrapTrailingParentheticals() {
+    const targets = document.querySelectorAll(
+        'label, th, td, dd, legend, span, p.page-info, p.scope-note, p.info, p.lede, p.intro'
+    );
+
+    targets.forEach((target) => {
+        if (
+            target.classList.contains('parenthetical') ||
+            target.closest('.tooltip-container, .tooltip-text, .number-control, button, script, style') ||
+            target.querySelector('.parenthetical')
+        ) {
+            return;
+        }
+
+        const textNodes = [];
+        const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        let visibleText = '';
+
+        while (node) {
+            const excluded = node.parentElement?.closest(
+                '.tooltip-container, .tooltip-text, button, script, style'
+            );
+            if (!excluded) {
+                const start = visibleText.length;
+                visibleText += node.nodeValue;
+                textNodes.push({ node, start, end: visibleText.length });
+            }
+            node = walker.nextNode();
+        }
+
+        const match = visibleText.match(/(\([^()\r\n]*\))\s*$/);
+        if (!match) {
+            return;
+        }
+
+        const startIndex = match.index;
+        const endIndex = startIndex + match[1].length;
+        const startPoint = textNodes.find(({ start, end }) => startIndex >= start && startIndex < end);
+        const endPoint = textNodes.find(({ start, end }) => endIndex > start && endIndex <= end);
+        if (!startPoint || !endPoint) {
+            return;
+        }
+
+        const range = document.createRange();
+        range.setStart(startPoint.node, startIndex - startPoint.start);
+        range.setEnd(endPoint.node, endIndex - endPoint.start);
+
+        const wrapper = document.createElement('span');
+        wrapper.className = 'parenthetical';
+        try {
+            range.surroundContents(wrapper);
+        } catch {
+            // Leave unusual nested markup untouched rather than changing its structure.
+        }
+    });
+}
+
 const ui = {
     envLux: byId('envLux'),
     envNits: byId('envNits'),
@@ -24,6 +219,7 @@ const ui = {
     signalLevel: byId('hlgSignalLevel'),
     blackNits: byId('blackLevelNits'),
     approximateQdOledBlack: byId('approximateQDOLEDBlack'),
+    qdOledExperimentalWarning: byId('qdOledExperimentalWarning'),
     forceExtendedGamma: byId('forceExtendedGamma'),
     gammaComparison: byId('extendedGammaComparisonImage'),
     showExtendedRange: byId('showExtendedRangeLuminance'),
@@ -61,14 +257,41 @@ const resultCells = [
     ui.resultExtended,
     ui.resultLuminance
 ];
+const resultMirrors = [...document.querySelectorAll('[data-result-mirror]')];
+const stableResultsLayout = ui.results.hasAttribute('data-stable-layout');
 
 let previousManualBlackNits = ui.blackNits.value;
 
+function warningSummary(count) {
+    return `${count} warning${count === 1 ? '' : 's'} — check highlighted field${count === 1 ? '' : 's'}`;
+}
+
 function addMessage(text, type = 'error') {
+    const existingMessage = ui.messages.querySelector('.message');
+    if (existingMessage) {
+        const messages = JSON.parse(existingMessage.dataset.messages);
+        messages.push(text);
+        const combinedText = messages.join(' · ');
+        existingMessage.dataset.messages = JSON.stringify(messages);
+        existingMessage.textContent = type === 'warning'
+            ? warningSummary(messages.length)
+            : combinedText;
+        existingMessage.title = combinedText;
+        existingMessage.setAttribute('aria-label', combinedText);
+        if (type === 'error') {
+            existingMessage.className = 'message error';
+            existingMessage.setAttribute('role', 'alert');
+        }
+        return;
+    }
+
     const message = document.createElement('div');
     message.className = `message ${type}`;
     message.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    message.textContent = text;
+    message.dataset.messages = JSON.stringify([text]);
+    message.textContent = type === 'warning' ? warningSummary(1) : text;
+    message.title = text;
+    message.setAttribute('aria-label', text);
     ui.messages.append(message);
 }
 
@@ -77,20 +300,38 @@ function resetOutput() {
     numericInputs.forEach((input) => {
         input.classList.remove('input-error', 'input-warning');
         input.setAttribute('aria-invalid', 'false');
+        const inputGroup = input.closest('.input-group');
+        if (inputGroup) {
+            inputGroup.classList.remove('has-error', 'has-warning');
+            delete inputGroup.dataset.validationMessage;
+        }
+        if (input.dataset.warningMessage) {
+            delete input.dataset.warningMessage;
+            input.removeAttribute('title');
+        }
     });
     resultCells.forEach((cell) => {
         cell.textContent = PLACEHOLDER;
     });
+    resultMirrors.forEach((mirror) => {
+        mirror.textContent = PLACEHOLDER;
+    });
 
     ui.resultSignalLabel.textContent = 'Evaluated HLG Signal';
     ui.resultMainLabel.textContent = 'HDR Reference White Luminance (75% HLG)';
-    ui.extendedRangeRow.hidden = true;
-    ui.results.hidden = true;
+    wrapTrailingParentheticals();
+    ui.extendedRangeRow.hidden = !stableResultsLayout;
+    ui.results.hidden = !stableResultsLayout;
 }
 
 function failInput(input, message) {
     input.classList.add('input-error');
     input.setAttribute('aria-invalid', 'true');
+    const inputGroup = input.closest('.input-group');
+    if (inputGroup) {
+        inputGroup.classList.add('has-error');
+        inputGroup.dataset.validationMessage = message;
+    }
     addMessage(message);
     return null;
 }
@@ -130,6 +371,8 @@ function syncEnvironmentMode() {
     }
 
     ui.blackNits.disabled = ui.approximateQdOledBlack.checked;
+    ui.qdOledExperimentalWarning.hidden = !ui.approximateQdOledBlack.checked;
+    updateNumberControlState();
 }
 
 function estimateQdOledBlack(roomLux) {
@@ -148,7 +391,7 @@ function readSurround() {
         );
         return surroundNits === null
             ? null
-            : { surroundNits, description: `${surroundNits.toFixed(3)} cd/m² (direct input)` };
+            : { surroundNits, description: `${surroundNits.toFixed(3)} cd/m²` };
     }
 
     const roomLux = readNumber(
@@ -265,6 +508,10 @@ function renderResults(inputs, output) {
     ).toFixed(4);
     ui.resultGamma.textContent = output.gamma.effectiveGamma.toFixed(4);
     ui.resultLuminance.textContent = `${output.luminance.toFixed(2)} cd/m²`;
+    resultMirrors.forEach((mirror) => {
+        mirror.textContent = `${output.luminance.toFixed(2)}`;
+    });
+    wrapTrailingParentheticals();
 
     if (output.extendedLuminance !== null) {
         ui.resultExtended.textContent = `${output.extendedLuminance.toFixed(2)} cd/m²`;
@@ -277,6 +524,13 @@ function renderResults(inputs, output) {
 
 function warn(input, message) {
     input.classList.add('input-warning');
+    input.dataset.warningMessage = message;
+    input.title = message;
+    const inputGroup = input.closest('.input-group');
+    if (inputGroup) {
+        inputGroup.classList.add('has-warning');
+        inputGroup.dataset.validationMessage = message;
+    }
     addMessage(message, 'warning');
 }
 
@@ -289,10 +543,6 @@ function renderWarnings(inputs, isReferenceWhite) {
 
     if (!isReferenceWhite) {
         warn(ui.signalLevel, '75% HLG is the nominal BT.2408 HDR Reference White signal; the selected signal is being evaluated instead.');
-    }
-
-    if (ui.approximateQdOledBlack.checked) {
-        warn(ui.blackNits, 'The QD-OLED ambient-black estimate is experimental and is not part of the ITU/EBU HLG model.');
     }
 
     if (inputs.roomLux !== undefined && inputs.roomLux < 2) {
@@ -327,6 +577,8 @@ function selectTab(button) {
 }
 
 function initialize() {
+    initializeNumberControls();
+
     document.querySelectorAll('[data-tab-target]').forEach((button) => {
         button.addEventListener('click', () => selectTab(button));
     });
