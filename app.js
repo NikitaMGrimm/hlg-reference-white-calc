@@ -576,8 +576,26 @@ function selectTab(button) {
     });
 }
 
+function initializeTooltipDismissal() {
+    document.addEventListener('pointerdown', (event) => {
+        const activeTooltip = document.activeElement?.closest('.tooltip-container');
+        if (!activeTooltip || event.target.closest('.tooltip-container')) {
+            return;
+        }
+
+        document.activeElement.blur();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.activeElement?.closest('.tooltip-container')) {
+            document.activeElement.blur();
+        }
+    });
+}
+
 function initialize() {
     initializeNumberControls();
+    initializeTooltipDismissal();
 
     document.querySelectorAll('[data-tab-target]').forEach((button) => {
         button.addEventListener('click', () => selectTab(button));
