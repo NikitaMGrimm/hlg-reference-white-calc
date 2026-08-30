@@ -6,6 +6,8 @@ import {
     HLG_B,
     HLG_C,
     HLG_EXTENDED_RANGE_SIGNAL,
+    HLG_TOTAL_RANGE_MIN_SIGNAL,
+    applyBlackLevelLift,
     calculateBaseSystemGamma,
     calculateBlackLevelLift,
     calculateSignalLuminance,
@@ -76,11 +78,49 @@ test('black-level lift preserves the requested black and nominal peak', () => {
     );
 });
 
+test('reference EOTF retains sub-black signals through the black-lift clamp', () => {
+    const peakNits = 1000;
+    const blackNits = 0.005;
+    const { effectiveGamma } = calculateSystemGamma(peakNits, 5);
+    const beta = calculateBlackLevelLift(blackNits, peakNits, effectiveGamma);
+    const zeroThreshold = -beta / (1 - beta);
+
+    assertApproximatelyEqual(
+        calculateSignalLuminance(zeroThreshold, peakNits, effectiveGamma, beta),
+        0
+    );
+    assertApproximatelyEqual(
+        calculateSignalLuminance(zeroThreshold - 0.01, peakNits, effectiveGamma, beta),
+        0
+    );
+
+    const subBlack = calculateSignalLuminance(
+        zeroThreshold / 2,
+        peakNits,
+        effectiveGamma,
+        beta
+    );
+    assert.ok(subBlack > 0 && subBlack < blackNits);
+});
+
 test('black-level lift rejects values outside its low-light branch', () => {
     assert.throws(
         () => calculateBlackLevelLift(100, 1000, 1.2),
         /low-light black-lift branch/
     );
+});
+
+test('black-level lift accepts beta 0.5 exactly and rejects larger direct lifts', () => {
+    const peakNits = 1000;
+    const systemGamma = 1.2;
+    const branchMaximumBlack = peakNits * (1 / 12) ** systemGamma;
+
+    assertApproximatelyEqual(
+        calculateBlackLevelLift(branchMaximumBlack, peakNits, systemGamma),
+        0.5
+    );
+    assertApproximatelyEqual(applyBlackLevelLift(-1, 0.5), 0);
+    assert.throws(() => applyBlackLevelLift(0, 0.5000000000000001), RangeError);
 });
 
 test('reference condition reproduces 203 nit HDR Reference White', () => {
@@ -158,11 +198,30 @@ test('EBU R 167 non-reference surround modes match the 10 nit table', () => {
     }
 });
 
-test('109 percent narrow-range signal uses the EBU code-value ratio', () => {
+test('10-bit total-range endpoints match the independent EBU code-value values', () => {
+    assertApproximatelyEqual(
+        HLG_TOTAL_RANGE_MIN_SIGNAL,
+        -0.0684931506849315
+    );
     assertApproximatelyEqual(
         HLG_EXTENDED_RANGE_SIGNAL,
-        (1019 - 64) / (940 - 64)
+        1.0901826484018264
     );
+});
+
+test('log-domain calculations remain finite when positive ratios would underflow', () => {
+    assert.ok(Number.isFinite(calculateBaseSystemGamma(Number.MIN_VALUE, true)));
+    assert.ok(calculateBaseSystemGamma(Number.MIN_VALUE, true) > 0);
+    assert.ok(Number.isFinite(calculateSurroundGammaFactor(Number.MIN_VALUE)));
+    assert.ok(calculateSurroundGammaFactor(Number.MIN_VALUE) > 0);
+
+    const beta = calculateBlackLevelLift(Number.MIN_VALUE, 1e100, 100);
+    assert.ok(Number.isFinite(beta));
+    assert.ok(beta > 0 && beta <= 0.5);
+});
+
+test('inverse OETF avoids premature exponential overflow', () => {
+    assert.ok(Number.isFinite(inverseHlgOetf(127.7)));
 });
 
 test('lux and reflectivity conversion follows the Lambertian estimate', () => {

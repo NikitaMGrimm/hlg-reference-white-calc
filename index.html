@@ -33,15 +33,15 @@
                         <td id="resultDisplayBaseGamma"></td>
                     </tr>
                     <tr>
-                        <th>Surround L<sub>S</sub> Gamma Offset Comp.</th>
-                        <td id="resultGammaOffset"></td>
+                        <th>Surround Gamma Factor (EBU R 167)</th>
+                        <td id="resultSurroundGammaFactor"></td>
                     </tr>
                     <tr>
                         <th>Effective System Gamma</th>
                         <td id="resultEffectiveGamma"></td>
                     </tr>
                     <tr id="luminanceAt109Row" hidden>
-                        <th>Luminance at 109% HLG Signal</th>
+                        <th>Luminance at 109.018% HLG Signal</th>
                         <td id="resultLuminanceAt109" class="highlight-value"></td>
                     </tr>
                     <tr>
@@ -159,11 +159,13 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                         <span class="tooltip-text">ITU-R BT.2408-9 identifies 75% HLG as the nominal HDR Reference White signal.
 
 A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation. The reference default is 75%.
+
+The accepted limits are the EBU R 103 10-bit total video range, normalized against narrow-range black (code 64) and nominal white (code 940): −6.849315% (code 4) to 109.018265% (code 1019). Negative sub-black values are retained through the BT.2100 black-lift stage for PLUGE evaluation.
                         </span>
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="0" max="100" step="0.1" value="75">
+                    <input type="number" id="hlgSignalLevel" min="-6.84931506849315" max="109.01826484018264" step="any" data-step-delta="0.1" value="75">
                 </div>
             </div>
 
@@ -175,6 +177,8 @@ A custom value is evaluated as an arbitrary HLG signal level; it is not automati
                         <span class="tooltip-text">Enter the measured minimum visible display luminance in the viewing conditions being modeled.
 
 BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 uses the idealized reference calculation with no black-level lift and is the reference default.
+
+The published low-light β expression reproduces L<sub>B</sub> only while β ≤ 0.5. The calculator rejects larger black levels instead of silently applying the wrong inverse-OETF branch.
                         </span>
                     </span>
                 </div>
@@ -185,29 +189,13 @@ BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 u
 
             <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="approximateQDOLEDBlack">
-                    <label class="checkbox-label" for="approximateQDOLEDBlack">Approximate QD-OLED Ambient Black Level</label>
-                    <span id="qdOledExperimentalWarning" class="inline-warning" hidden>Experimental</span>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Experimental QD-OLED black-level estimate:
-L_B = max(0.0001, room lux × 0.002 cd/m² per lux)
-
-This coefficient is not part of the ITU/EBU HLG model and varies with the display and lighting conditions. The option is off by default, overrides the manual L<sub>B</sub> input, and is only available with room-lux input.
-                        </span>
-                    </span>
-                </div>
-            </div>
-
-            <div class="input-group advanced-option">
-                <div>
                     <input type="checkbox" id="showExtendedRangeLuminance">
-                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109% HLG Signal Luminance</label>
+                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109.018% HLG Signal Luminance</label>
                     <span class="tooltip-container">
                         <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Calculates and displays the luminance produced by a 109% HLG signal level, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
+                        <span class="tooltip-text">Calculates and displays the luminance produced by the 109.018% HLG total-range maximum, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
 This utilizes the "super-white" headroom defined in EBU R 103.
-The 109% signal is (1019-64)/(940-64) for 10-bit narrow range.
+The value conventionally called 109% is exactly (1019−64)/(940−64) for 10-bit narrow range.
                         </span>
                     </span>
                 </div>

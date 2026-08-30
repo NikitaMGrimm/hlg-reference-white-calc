@@ -55,7 +55,7 @@ test('all local page assets exist', () => {
     }
 });
 
-test('reference defaults remain explicit and experimental mode stays off', () => {
+test('reference defaults and the standardized total signal range remain explicit', () => {
     assert.match(
         html,
         /id="peakNits"[^>]*value="1000"/
@@ -69,11 +69,12 @@ test('reference defaults remain explicit and experimental mode stays off', () =>
         /id="blackLevelNits"[^>]*value="0"/
     );
 
-    const qdOledInput = html.match(
-        /<input[^>]*id="approximateQDOLEDBlack"[^>]*>/
+    assert.match(
+        html,
+        /id="hlgSignalLevel"[^>]*min="-6\.84931506849315"[^>]*max="109\.01826484018264"/
     );
-    assert.ok(qdOledInput, 'QD-OLED experimental input is missing');
-    assert.doesNotMatch(qdOledInput[0], /\bchecked\b/);
+    assert.doesNotMatch(html, /QD-OLED|approximateQDOLEDBlack/);
+    assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
 });
 
 test('numeric defaults align with their spinner step grid', () => {

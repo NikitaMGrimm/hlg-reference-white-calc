@@ -1,13 +1,12 @@
 import {
     HLG_EXTENDED_RANGE_SIGNAL,
+    HLG_TOTAL_RANGE_MIN_SIGNAL,
     calculateBlackLevelLift,
     calculateSignalLuminance,
     calculateSurroundLuminance,
     calculateSystemGamma
 } from './hlg.js';
 
-const QD_OLED_BLACK_RAISE_PER_LUX = 0.002;
-const MIN_EXPERIMENTAL_BLACK_NITS = 0.0001;
 const PLACEHOLDER = '—';
 const byId = (id) => document.getElementById(id);
 
@@ -121,7 +120,19 @@ function initializeNumberControls() {
                 }
 
                 try {
-                    if (direction === 'up') {
+                    if (input.step === 'any') {
+                        const delta = Number(input.dataset.stepDelta);
+                        const current = input.valueAsNumber;
+                        if (!Number.isFinite(delta) || delta <= 0 || !Number.isFinite(current)) {
+                            return;
+                        }
+
+                        const min = input.min === '' ? -Infinity : Number(input.min);
+                        const max = input.max === '' ? Infinity : Number(input.max);
+                        const signedDelta = direction === 'up' ? delta : -delta;
+                        const stepped = Number((current + signedDelta).toPrecision(15));
+                        input.value = Math.min(max, Math.max(min, stepped)).toString();
+                    } else if (direction === 'up') {
                         input.stepUp();
                     } else {
                         input.stepDown();
@@ -218,8 +229,6 @@ const ui = {
     peakNits: byId('peakNits'),
     signalLevel: byId('hlgSignalLevel'),
     blackNits: byId('blackLevelNits'),
-    approximateQdOledBlack: byId('approximateQDOLEDBlack'),
-    qdOledExperimentalWarning: byId('qdOledExperimentalWarning'),
     forceExtendedGamma: byId('forceExtendedGamma'),
     gammaComparison: byId('extendedGammaComparisonImage'),
     showExtendedRange: byId('showExtendedRangeLuminance'),
@@ -231,7 +240,7 @@ const ui = {
     resultSignal: byId('resultHLGSignalUsed'),
     resultSurround: byId('resultSurroundLuminance'),
     resultBeta: byId('resultBlackLiftValue'),
-    resultGammaOffset: byId('resultGammaOffset'),
+    resultSurroundFactor: byId('resultSurroundGammaFactor'),
     resultBaseGamma: byId('resultDisplayBaseGamma'),
     resultGamma: byId('resultEffectiveGamma'),
     resultExtended: byId('resultLuminanceAt109'),
@@ -251,7 +260,7 @@ const resultCells = [
     ui.resultSignal,
     ui.resultSurround,
     ui.resultBeta,
-    ui.resultGammaOffset,
+    ui.resultSurroundFactor,
     ui.resultBaseGamma,
     ui.resultGamma,
     ui.resultExtended,
@@ -259,8 +268,6 @@ const resultCells = [
 ];
 const resultMirrors = [...document.querySelectorAll('[data-result-mirror]')];
 const stableResultsLayout = ui.results.hasAttribute('data-stable-layout');
-
-let previousManualBlackNits = ui.blackNits.value;
 
 function warningSummary(count) {
     return `${count} warning${count === 1 ? '' : 's'} — check highlighted field${count === 1 ? '' : 's'}`;
@@ -355,7 +362,16 @@ function readNumber(input, label, { min = -Infinity, max = Infinity, exclusiveMi
 }
 
 function formatPercent(value) {
-    return Number(value.toFixed(3)).toString();
+    return Object.is(value, -0) ? '0' : value.toString();
+}
+
+function formatNumber(value, fixedDigits) {
+    const normalized = Object.is(value, -0) ? 0 : value;
+    const magnitude = Math.abs(normalized);
+    if (normalized !== 0 && (magnitude < 10 ** -fixedDigits || magnitude >= 1e9)) {
+        return Number(normalized.toPrecision(6)).toString();
+    }
+    return normalized.toFixed(fixedDigits);
 }
 
 function syncEnvironmentMode() {
@@ -363,23 +379,7 @@ function syncEnvironmentMode() {
     ui.luxInputs.hidden = !useLux;
     ui.reflectivityGroup.hidden = !useLux;
     ui.nitsInput.hidden = useLux;
-    ui.approximateQdOledBlack.disabled = !useLux;
-
-    if (!useLux && ui.approximateQdOledBlack.checked) {
-        ui.approximateQdOledBlack.checked = false;
-        ui.blackNits.value = previousManualBlackNits;
-    }
-
-    ui.blackNits.disabled = ui.approximateQdOledBlack.checked;
-    ui.qdOledExperimentalWarning.hidden = !ui.approximateQdOledBlack.checked;
     updateNumberControlState();
-}
-
-function estimateQdOledBlack(roomLux) {
-    return Math.max(
-        MIN_EXPERIMENTAL_BLACK_NITS,
-        roomLux * QD_OLED_BLACK_RAISE_PER_LUX
-    );
 }
 
 function readSurround() {
@@ -391,7 +391,7 @@ function readSurround() {
         );
         return surroundNits === null
             ? null
-            : { surroundNits, description: `${surroundNits.toFixed(3)} cd/m²` };
+            : { surroundNits, description: `${formatNumber(surroundNits, 3)} cd/m²` };
     }
 
     const roomLux = readNumber(
@@ -409,16 +409,12 @@ function readSurround() {
         return null;
     }
 
-    if (ui.approximateQdOledBlack.checked) {
-        ui.blackNits.value = estimateQdOledBlack(roomLux).toFixed(7);
-    }
-
     const surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
     return {
         surroundNits,
         roomLux,
         reflectivity,
-        description: `${surroundNits.toFixed(3)} cd/m²`
+        description: `${formatNumber(surroundNits, 3)} cd/m²`
     };
 }
 
@@ -431,7 +427,10 @@ function readInputs() {
     const signalPercent = readNumber(
         ui.signalLevel,
         'HLG signal level',
-        { min: 0, max: 100 }
+        {
+            min: 100 * HLG_TOTAL_RANGE_MIN_SIGNAL,
+            max: 100 * HLG_EXTENDED_RANGE_SIGNAL
+        }
     );
     const surround = readSurround();
     const blackNits = readNumber(
@@ -491,7 +490,7 @@ function calculate(inputs) {
 
 function renderResults(inputs, output) {
     const signalLabel = formatPercent(inputs.signalPercent);
-    const isReferenceWhite = Math.abs(inputs.signalPercent - 75) < 1e-9;
+    const isReferenceWhite = inputs.signalPercent === 75;
 
     ui.resultSignalLabel.textContent = isReferenceWhite
         ? 'Nominal HDR Reference White Signal'
@@ -501,20 +500,18 @@ function renderResults(inputs, output) {
         : `Rendered Luminance at ${signalLabel}% HLG`;
     ui.resultSignal.textContent = `${signalLabel}%`;
     ui.resultSurround.textContent = inputs.description;
-    ui.resultBeta.textContent = output.beta.toFixed(6);
-    ui.resultBaseGamma.textContent = output.gamma.baseGamma.toFixed(4);
-    ui.resultGammaOffset.textContent = (
-        output.gamma.effectiveGamma - output.gamma.baseGamma
-    ).toFixed(4);
-    ui.resultGamma.textContent = output.gamma.effectiveGamma.toFixed(4);
-    ui.resultLuminance.textContent = `${output.luminance.toFixed(2)} cd/m²`;
+    ui.resultBeta.textContent = formatNumber(output.beta, 6);
+    ui.resultBaseGamma.textContent = formatNumber(output.gamma.baseGamma, 4);
+    ui.resultSurroundFactor.textContent = `×${formatNumber(output.gamma.surroundFactor, 6)}`;
+    ui.resultGamma.textContent = formatNumber(output.gamma.effectiveGamma, 4);
+    ui.resultLuminance.textContent = `${formatNumber(output.luminance, 2)} cd/m²`;
     resultMirrors.forEach((mirror) => {
-        mirror.textContent = `${output.luminance.toFixed(2)}`;
+        mirror.textContent = formatNumber(output.luminance, 2);
     });
     wrapTrailingParentheticals();
 
     if (output.extendedLuminance !== null) {
-        ui.resultExtended.textContent = `${output.extendedLuminance.toFixed(2)} cd/m²`;
+        ui.resultExtended.textContent = `${formatNumber(output.extendedLuminance, 2)} cd/m²`;
         ui.extendedRangeRow.hidden = false;
     }
 
@@ -544,6 +541,11 @@ function renderWarnings(inputs, isReferenceWhite) {
     if (!isReferenceWhite) {
         warn(ui.signalLevel, '75% HLG is the nominal BT.2408 HDR Reference White signal; the selected signal is being evaluated instead.');
     }
+    if (inputs.signalPercent < 0) {
+        warn(ui.signalLevel, 'The selected signal is sub-black headroom retained for PLUGE evaluation.');
+    } else if (inputs.signalPercent > 100) {
+        warn(ui.signalLevel, 'The selected signal is super-white headroom above the nominal 100% HLG range.');
+    }
 
     if (inputs.roomLux !== undefined && inputs.roomLux < 2) {
         warn(ui.roomLux, 'Very low room illuminance makes the surround result sensitive to measurement error.');
@@ -563,7 +565,12 @@ function update() {
     try {
         renderResults(inputs, calculate(inputs));
     } catch (error) {
-        addMessage(error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.startsWith('Black level') || message.startsWith('Black-level lift')) {
+            failInput(ui.blackNits, message);
+        } else {
+            addMessage(message);
+        }
     }
 }
 
@@ -616,15 +623,6 @@ function initialize() {
         update();
     });
     ui.showExtendedRange.addEventListener('change', update);
-    ui.approximateQdOledBlack.addEventListener('change', () => {
-        if (ui.approximateQdOledBlack.checked) {
-            previousManualBlackNits = ui.blackNits.value;
-        } else {
-            ui.blackNits.value = previousManualBlackNits;
-        }
-        syncEnvironmentMode();
-        update();
-    });
 
     syncEnvironmentMode();
     update();

@@ -5,9 +5,9 @@ A static web calculator for the rendered luminance of an achromatic Hybrid Log-G
 The calculator applies:
 
 - the HLG inverse OETF and reference EOTF from **ITU-R BT.2100-3**;
-- peak-luminance and surround-luminance system-gamma adaptation from **ITU-R BT.2100-3** and **ITU-R BT.2390-12**;
+- peak-luminance system-gamma adaptation from **ITU-R BT.2100-3** and the multiplicative surround factor prescribed by **EBU R 167 Annex 3**, based on the alternative model in **ITU-R BT.2390-12**;
 - the nominal 75% HLG HDR Reference White level described by **ITU-R BT.2408-9**;
-- the 109% narrow-range extended signal used by **EBU R 167** and **EBU R 103**.
+- the 10-bit narrow-range total video signal limits used by **EBU R 167** and **EBU R 103**.
 
 ## Scope
 
@@ -44,11 +44,20 @@ That conversion assumes an approximately uniform Lambertian surround. A direct l
 
 The default is 75%, the nominal HLG signal for HDR Reference White. Other values are evaluated as arbitrary HLG signal levels and should not automatically be interpreted as paper white.
 
+The browser accepts the complete EBU R 103 10-bit total video range, normalized against narrow-range black (code 64) and nominal white (code 940):
+
+```text
+minimum = (4 − 64) / (940 − 64) = −6.849315%
+maximum = (1019 − 64) / (940 − 64) = 109.018265%
+```
+
+BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom; “109%” is the conventional rounded name for the exact 109.018265% maximum.
+
 ### Black level (`L_B`)
 
 The default is 0 cd/m², matching the idealized reference calculation. For a real display, enter the measured minimum visible luminance in the relevant viewing conditions. PLUGE-based adjustment is preferable to a generic display-type estimate.
 
-The QD-OLED ambient-black estimate is experimental and off by default. Its coefficient is not part of the ITU or EBU HLG model and varies with the display and lighting conditions.
+The published low-light black-lift expression assumes `β ≤ 0.5`, equivalently `L_B / L_W ≤ (1/12)^γ`. Inputs outside that branch are rejected rather than evaluated with an expression that would no longer reproduce the requested black level.
 
 ## Reference checks
 
@@ -58,7 +67,7 @@ At `L_W = 1000 cd/m²`, `L_S = 5 cd/m²`, `L_B = 0`, and a 75% HLG signal, the c
 203.152146 cd/m²
 ```
 
-For the 109% narrow-range signal under the same conditions, it returns approximately:
+For the exact 109.018265% narrow-range total maximum under the same conditions, it returns approximately:
 
 ```text
 1810.881648 cd/m²
@@ -82,4 +91,5 @@ npm run check
 - [ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390)
 - [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408)
 - [EBU R 167 v1.1](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf)
+- [EBU R 103 v3.0](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r103v3_0.pdf)
 - [EBU HLG Display Adaptation Calculator source](https://github.com/ebu/r167)
