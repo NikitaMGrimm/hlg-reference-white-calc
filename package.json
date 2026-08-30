@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check hlg.js && node --check app.js && node --test"
+    "check": "node --check hlg.js && node --check app.js && node scripts/generate-gamma-comparison-svg.js --check && node --test"
   }
 }

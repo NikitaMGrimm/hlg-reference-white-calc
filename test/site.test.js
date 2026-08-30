@@ -77,6 +77,19 @@ test('reference defaults and the standardized total signal range remain explicit
     assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
 });
 
+test('the gamma comparison uses the generated accessible SVG, not a stale raster chart', () => {
+    const chartPath = path.join(projectRoot, 'extended_gamma_formula_comparison.svg');
+    const chart = fs.readFileSync(chartPath, 'utf8');
+
+    assert.match(html, /src="extended_gamma_formula_comparison\.svg"/);
+    assert.doesNotMatch(html, /extended_gamma_formula_comparison(?:_v2)?\.png/);
+    assert.match(chart, /role="img" aria-labelledby="chart-title chart-description"/);
+    assert.match(chart, /logarithmic scale/);
+    assert.equal((chart.match(/<path class="strict strict-segment"/g) ?? []).length, 3);
+    assert.equal((chart.match(/<circle class="open-marker"/g) ?? []).length, 2);
+    assert.equal((chart.match(/<circle class="filled-marker"/g) ?? []).length, 2);
+});
+
 test('numeric defaults align with their spinner step grid', () => {
     const inputs = collectMatches(html, /<input([^>]*type="number"[^>]*)>/g);
 
