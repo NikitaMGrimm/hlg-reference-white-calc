@@ -540,12 +540,65 @@ test('10,000 black-lift cases preserve beta and black/peak endpoints within the 
         'beta branch endpoint',
         { relative: 2e-15, absolute: 2e-16 }
     );
+    assert.equal(
+        calculateBlackLevelLift(nextUp(branchBlack), branchPeak, branchGamma),
+        0.5
+    );
+    const materiallyHighBlack = branchBlack * Math.exp(2 * branchGamma * 1e-9);
     assert.throws(
-        () => calculateBlackLevelLift(nextUp(branchBlack), branchPeak, branchGamma),
+        () => calculateBlackLevelLift(materiallyHighBlack, branchPeak, branchGamma),
         /low-light black-lift branch/
     );
     assert.equal(applyBlackLevelLift(-1, 0.5), 0);
     assert.throws(() => applyBlackLevelLift(0, nextUp(0.5)), RangeError);
+});
+
+test('10,000 exact beta-boundary cases tolerate floating-point rounding only', () => {
+    const seed = MASTER_SEED ^ 0x5a5a5a5a;
+    const random = new SeededRandom(seed);
+
+    const regressionPeak = 686.7584059345592;
+    const regressionGamma = 1.8023154569789768;
+    const regressionBlack = regressionPeak * (1 / 12) ** regressionGamma;
+    assert.equal(
+        calculateBlackLevelLift(regressionBlack, regressionPeak, regressionGamma),
+        0.5
+    );
+    assert.throws(
+        () => calculateBlackLevelLift(
+            nextDown(Number.MAX_VALUE),
+            Number.MAX_VALUE,
+            Number.MIN_VALUE
+        ),
+        /low-light black-lift branch/,
+        'the capped tolerance must reject a clearly invalid lift at extreme gamma'
+    );
+
+    for (let index = 0; index < 10_000; index += 1) {
+        const peakNits = random.logUniform(1e-250, 1e250);
+        const systemGamma = random.between(0.6, 2.5);
+        const blackNits = peakNits * (1 / 12) ** systemGamma;
+        const tuple = { peakNits, systemGamma, blackNits };
+        const context = diagnostic(seed, index, tuple);
+        const beta = calculateBlackLevelLift(blackNits, peakNits, systemGamma);
+
+        assert.ok(beta <= 0.5, `${context}, beta exceeded branch boundary`);
+        assertClose(beta, 0.5, `${context}, exact boundary`, {
+            relative: 2e-12,
+            absolute: 2e-15
+        });
+
+        const materiallyHighBlack = blackNits * Math.exp(2 * systemGamma * 1e-9);
+        assert.throws(
+            () => calculateBlackLevelLift(
+                materiallyHighBlack,
+                peakNits,
+                systemGamma
+            ),
+            /low-light black-lift branch/,
+            `${context}, materially high black level was accepted`
+        );
+    }
 });
 
 test('10,000 Lambertian conversions obey units, linearity, bounds, and monotonicity', () => {

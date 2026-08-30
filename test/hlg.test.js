@@ -119,6 +119,20 @@ test('black-level lift accepts beta 0.5 exactly and rejects larger direct lifts'
         calculateBlackLevelLift(branchMaximumBlack, peakNits, systemGamma),
         0.5
     );
+
+    const roundingPeak = 686.7584059345592;
+    const roundingGamma = 1.8023154569789768;
+    const roundingBoundaryBlack = roundingPeak * (1 / 12) ** roundingGamma;
+    assert.equal(
+        calculateBlackLevelLift(roundingBoundaryBlack, roundingPeak, roundingGamma),
+        0.5
+    );
+
+    const materiallyHighBlack = branchMaximumBlack * Math.exp(2 * systemGamma * 1e-9);
+    assert.throws(
+        () => calculateBlackLevelLift(materiallyHighBlack, peakNits, systemGamma),
+        /low-light black-lift branch/
+    );
     assertApproximatelyEqual(applyBlackLevelLift(-1, 0.5), 0);
     assert.throws(() => applyBlackLevelLift(0, 0.5000000000000001), RangeError);
 });

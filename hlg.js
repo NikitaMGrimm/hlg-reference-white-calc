@@ -10,6 +10,10 @@ const REFERENCE_SYSTEM_GAMMA = 1.2;
 const PEAK_GAMMA_FACTOR = 1.111;
 const SURROUND_GAMMA_FACTOR = 0.98;
 const LOG_12 = Math.log(12);
+const LOG_3 = Math.log(3);
+const LOG_HALF = Math.log(0.5);
+const MAX_BLACK_BOUNDARY_LOG_TOLERANCE = 1e-12;
+const BLACK_BOUNDARY_ERROR_FACTOR = 8;
 
 function assertFinite(name, value) {
     if (!Number.isFinite(value)) {
@@ -104,19 +108,35 @@ export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
         throw new RangeError('Black level luminance must be lower than nominal peak luminance.');
     }
 
-    const logBeta = 0.5 * (
-        Math.log(3)
-        + (Math.log(blackNits) - Math.log(peakNits)) / systemGamma
-    );
+    const logBlack = Math.log(blackNits);
+    const logPeak = Math.log(peakNits);
+    const logBeta = 0.5 * (LOG_3 + (logBlack - logPeak) / systemGamma);
+    if (logBeta > LOG_HALF) {
+        // At the exact beta=0.5 branch boundary, independent rounding in the
+        // logarithms and arithmetic can leave logBeta a few ulps too high.
+        // Scale the allowance with those operands, but cap it so extreme gamma
+        // values cannot turn this numeric accommodation into a wider domain.
+        const errorScale = 1
+            + Math.abs(LOG_3)
+            + Math.abs(logBeta)
+            + (Math.abs(logBlack) + Math.abs(logPeak)) / systemGamma;
+        const logTolerance = Math.min(
+            MAX_BLACK_BOUNDARY_LOG_TOLERANCE,
+            BLACK_BOUNDARY_ERROR_FACTOR * Number.EPSILON * errorScale
+        );
+
+        if (logBeta - LOG_HALF <= logTolerance) {
+            return 0.5;
+        }
+        throw new RangeError('Black level is too high for the HLG low-light black-lift branch.');
+    }
+
     const beta = Math.exp(logBeta);
     if (!Number.isFinite(beta) || beta === 0) {
         throw new RangeError('Black-level lift is outside the representable numeric domain.');
     }
-    if (beta > 0.5) {
-        throw new RangeError('Black level is too high for the HLG low-light black-lift branch.');
-    }
 
-    return beta;
+    return Math.min(beta, 0.5);
 }
 
 export function applyBlackLevelLift(signal, beta) {
