@@ -108,9 +108,22 @@ export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
         throw new RangeError('Black level luminance must be lower than nominal peak luminance.');
     }
 
-    const logBlack = Math.log(blackNits);
-    const logPeak = Math.log(peakNits);
-    const logBeta = 0.5 * (LOG_3 + (logBlack - logPeak) / systemGamma);
+    // Subtracting nearly equal logarithms can lose the black/peak separation
+    // before a small gamma amplifies it. Use log1p for nearby values and keep
+    // log differences for wider ratios that might otherwise underflow.
+    let logBlackToPeak;
+    let logErrorScale;
+    if (blackNits >= peakNits / 2) {
+        logBlackToPeak = Math.log1p((blackNits - peakNits) / peakNits);
+        logErrorScale = Math.abs(logBlackToPeak);
+    } else {
+        const logBlack = Math.log(blackNits);
+        const logPeak = Math.log(peakNits);
+        logBlackToPeak = logBlack - logPeak;
+        logErrorScale = Math.abs(logBlack) + Math.abs(logPeak);
+    }
+
+    const logBeta = 0.5 * (LOG_3 + logBlackToPeak / systemGamma);
     if (logBeta > LOG_HALF) {
         // At the exact beta=0.5 branch boundary, independent rounding in the
         // logarithms and arithmetic can leave logBeta a few ulps too high.
@@ -119,7 +132,7 @@ export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
         const errorScale = 1
             + Math.abs(LOG_3)
             + Math.abs(logBeta)
-            + (Math.abs(logBlack) + Math.abs(logPeak)) / systemGamma;
+            + logErrorScale / systemGamma;
         const logTolerance = Math.min(
             MAX_BLACK_BOUNDARY_LOG_TOLERANCE,
             BLACK_BOUNDARY_ERROR_FACTOR * Number.EPSILON * errorScale

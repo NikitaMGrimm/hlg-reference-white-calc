@@ -570,8 +570,17 @@ test('10,000 exact beta-boundary cases tolerate floating-point rounding only', (
             Number.MAX_VALUE,
             Number.MIN_VALUE
         ),
-        /low-light black-lift branch/,
+        RangeError,
         'the capped tolerance must reject a clearly invalid lift at extreme gamma'
+    );
+    assert.throws(
+        () => calculateBlackLevelLift(
+            6.539082960226318e296,
+            6.5390829602263186e296,
+            4.5750949127732913e-14
+        ),
+        /low-light black-lift branch/,
+        'near-equal logs must not hide a genuinely invalid tiny-gamma lift'
     );
 
     for (let index = 0; index < 10_000; index += 1) {

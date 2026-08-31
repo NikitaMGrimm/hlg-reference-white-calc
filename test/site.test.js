@@ -112,3 +112,11 @@ test('numeric defaults align with their spinner step grid', () => {
         );
     }
 });
+
+test('calculator controls opt out of inconsistent browser form restoration', () => {
+    const controls = collectMatches(html, /<input([^>]*)>/g);
+    assert.ok(controls.length > 0);
+    for (const attributes of controls) {
+        assert.match(attributes, /\bautocomplete="off"/);
+    }
+});

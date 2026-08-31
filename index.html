@@ -70,18 +70,18 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="peakNits" min="0" step="1" value="1000">
+                    <input type="number" id="peakNits" min="0" step="1" value="1000" autocomplete="off">
                 </div>
             </div>
 
             <h2>Viewing Environment</h2>
             <div class="radio-group">
                 <span>
-                    <input type="radio" id="envLux" name="envType" value="lux" checked>
+                    <input type="radio" id="envLux" name="envType" value="lux" checked autocomplete="off">
                     <label for="envLux">Room Lux &amp; Reflectivity</label>
                 </span>
                 <span>
-                    <input type="radio" id="envNits" name="envType" value="nits">
+                    <input type="radio" id="envNits" name="envType" value="nits" autocomplete="off">
                     <label for="envNits">Surround Luminance Directly</label>
                 </span>
             </div>
@@ -103,7 +103,7 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="roomLux" min="0" step="1" value="25">
+                    <input type="number" id="roomLux" min="0" step="1" value="25" autocomplete="off">
                 </div>
             </div>
             <div id="luxReflectivityInput" class="input-group">
@@ -122,7 +122,7 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="reflectivity" step="0.01" min="0" max="1" value="0.6">
+                    <input type="number" id="reflectivity" step="0.01" min="0" max="1" value="0.6" autocomplete="off">
                 </div>
             </div>
 
@@ -141,7 +141,7 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                     <input type="number" id="ambientNits" min="0" step="1" value="5">
+                     <input type="number" id="ambientNits" min="0" step="1" value="5" autocomplete="off">
                 </div>
             </div>
             </div>
@@ -165,7 +165,7 @@ The accepted limits are the EBU R 103 10-bit total video range, normalized again
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="-6.84931506849315" max="109.01826484018264" step="any" data-step-delta="0.1" value="75">
+                    <input type="number" id="hlgSignalLevel" min="-6.84931506849315" max="109.01826484018264" step="any" data-step-delta="0.1" value="75" autocomplete="off">
                 </div>
             </div>
 
@@ -183,13 +183,13 @@ The published low-light β expression reproduces L<sub>B</sub> only while β ≤
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0">
+                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0" autocomplete="off">
                 </div>
             </div>
 
             <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="showExtendedRangeLuminance">
+                    <input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">
                     <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109.018% HLG Signal Luminance</label>
                     <span class="tooltip-container">
                         <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
@@ -203,7 +203,7 @@ The value conventionally called 109% is exactly (1019−64)/(940−64) for 10-bi
 
             <div class="input-group advanced-option">
                 <div>
-                    <input type="checkbox" id="forceExtendedGamma">
+                    <input type="checkbox" id="forceExtendedGamma" autocomplete="off">
                     <label class="checkbox-label" for="forceExtendedGamma">Force Extended Gamma Formula Always</label>
                     <span class="tooltip-container">
                         <button type="button" class="tooltip-icon" aria-label="Show help">?</button>

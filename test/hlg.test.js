@@ -137,6 +137,17 @@ test('black-level lift accepts beta 0.5 exactly and rejects larger direct lifts'
     assert.throws(() => applyBlackLevelLift(0, 0.5000000000000001), RangeError);
 });
 
+test('black-level lift rejects a cancellation-hidden invalid tiny-gamma input', () => {
+    assert.throws(
+        () => calculateBlackLevelLift(
+            6.539082960226318e296,
+            6.5390829602263186e296,
+            4.5750949127732913e-14
+        ),
+        /low-light black-lift branch/
+    );
+});
+
 test('reference condition reproduces 203 nit HDR Reference White', () => {
     assertApproximatelyEqual(
         calculateReferenceLuminance(1000, 5, 0.75),
