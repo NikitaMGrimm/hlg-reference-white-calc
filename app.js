@@ -26,9 +26,16 @@ const enlarged = byId('enlarged');
 const frame = byId('zoomFrame');
 const zoom = byId('zoom');
 const comparisonPlot = document.querySelector('.gamma-plot');
-const wide = matchMedia('(min-width: 960px)');
 const inputs = [...document.querySelectorAll('input[type=number]')];
+const steppers = new Map();
+const scales = document.querySelectorAll('[data-scale]');
 const nits = n => formatNumber(n, 2) + ' nits';
+
+function setText(id, value) {
+    const element = byId(id);
+    if (element.textContent !== value) element.textContent = value;
+}
+
 // Keep the answer in sight during edits without pinning the input controls.
 new IntersectionObserver(([entry]) => {
     compact.hidden = entry.isIntersecting || entry.boundingClientRect.top >= 0;
@@ -50,7 +57,7 @@ document.querySelector('#comparison a').addEventListener('click', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     const plot = comparisonPlot.cloneNode(true);
-    plot.querySelector('img').removeAttribute('id');
+    plot.querySelector('.gamma-image').removeAttribute('id');
     frame.replaceChildren(plot);
     frame.classList.remove('zoomed');
     frame.tabIndex = -1;
@@ -70,7 +77,7 @@ enlarged.addEventListener('click', event => {
 
 let mode = 'luminance';
 let codeEntry = false;
-let logarithmic = false;
+let logarithmic = true;
 let peakIndex = 0;
 let result = null;
 const updateCurve = createCurve((value, solvedPeak) => {
@@ -114,10 +121,10 @@ function read(input) {
     let error;
     if (!Number.isFinite(value)) error = 'Enter a number for ' + label.toLowerCase() + '.';
     else if (input === code && (!Number.isInteger(value) || value < min || value > max)) {
-        error = 'Enter a whole code from 4 to 1019.';
+        error = 'Enter a whole number from 4 to 1019.';
     } else if (value < min || (exclusiveMin && value === min)) {
         error = label + ' must be ' + (exclusiveMin ? 'above ' : 'at least ') + min + '.';
-    } else if (value > max) error = label + ' must not exceed ' + max + '.';
+    } else if (value > max) error = label + ' must be ' + max + ' or less.';
     if (error) {
         markInvalid(input, error);
         throw new RangeError(error);
@@ -147,6 +154,12 @@ function syncCode() {
         ? nearestCode(value / 100) : '';
 }
 
+function syncScale() {
+    for (const button of scales) {
+        button.setAttribute('aria-pressed', button.dataset.scale === (logarithmic ? 'log' : 'linear'));
+    }
+}
+
 function syncLayout() {
     byId('mode').value = mode;
     // Put the target in the slot of the quantity being solved for.
@@ -157,23 +170,20 @@ function syncLayout() {
     targetGroup.hidden = mode === 'luminance';
     byId('signalGroup').hidden = mode === 'signal';
     byId('codeGroup').hidden = !showCodes.checked || mode === 'signal';
-    byId('codeHelp').textContent = 'Enter a whole number from 4 to 1019.';
-    byId('applyNearest').hidden = true;
     for (const button of shortcuts) {
         const presetPercent = 100 * (Number(button.dataset.code) - 64) / 876;
         button.setAttribute('aria-pressed', percent.valueAsNumber === presetPercent);
     }
     byId('nitsInput').hidden = preset.value !== 'custom';
     byId('luxInputs').hidden = preset.value !== 'lux';
-    for (const button of document.querySelectorAll('[data-scale]')) {
-        button.setAttribute('aria-pressed', button.dataset.scale === (logarithmic ? 'log' : 'linear'));
-    }
     for (const input of inputs) {
-        input.setCustomValidity('');
-        input.setAttribute('aria-invalid', 'false');
-        if (input === code) input.setAttribute('aria-describedby', 'codeHelp');
-        else input.removeAttribute('aria-describedby');
-        const [decrease, increase] = input.closest('.number').querySelectorAll('button');
+        if (input.getAttribute('aria-invalid') !== 'false') {
+            input.setCustomValidity('');
+            input.setAttribute('aria-invalid', 'false');
+            if (input === code) input.setAttribute('aria-describedby', 'codeHelp');
+            else input.removeAttribute('aria-describedby');
+        }
+        const [decrease, increase] = steppers.get(input);
         decrease.disabled = steppedValue(input, -1) === null;
         increase.disabled = steppedValue(input, 1) === null;
         // Keep the exact number for editing, calculations and shared links.
@@ -185,19 +195,18 @@ function syncLayout() {
             delete field.dataset.compact;
         }
     }
-    byId('codeLabel').textContent = '10-bit code';
-    message.textContent = '';
+    setText('messageArea', '');
 }
 
 function calculate() {
     const surround = preset.value === 'lux' ? calculateSurroundLuminance(read(lux), read(reflectivity)) : read(ambient);
-    if (surround === 0) throw new RangeError('Room light is too low to calculate.');
+    if (surround === 0) throw new RangeError('Surround luminance is too low to calculate.');
     const blackNits = read(black);
     const desired = mode === 'luminance' ? null : read(target);
     let signal;
     if (mode !== 'signal') {
         signal = codeEntry ? signalFromCode(read(code)) : read(percent) / 100;
-        if (signal === 0 && percent.valueAsNumber !== 0) throw new RangeError('Signal too small to represent.');
+        if (signal === 0 && percent.valueAsNumber !== 0) throw new RangeError('HLG signal is too close to zero to calculate.');
     }
     const extended = gammaMode.value === 'extended';
     const peaks = mode === 'peak'
@@ -218,9 +227,12 @@ function optionalNits(model, signal) {
     }
 }
 
+let markedPeak;
 function markPeak(peak) {
+    if (peak === markedPeak) return;
+    markedPeak = peak;
     const visible = peak >= 100 && peak <= 10000;
-    const marker = comparisonPlot.querySelector('svg');
+    const marker = comparisonPlot.querySelector('.peak-marker');
     marker.toggleAttribute('hidden', !visible);
     let label = '';
     if (visible) {
@@ -240,14 +252,16 @@ function markPeak(peak) {
 // Hold the peak and signal fixed, even when either is the solved value.
 function compareGamma({ model, signal, surround }, signalValue) {
     markPeak(model.peak);
-    byId('comparisonContext').textContent = signalValue + '% HLG · ' + compactNumber(model.peak) + ' nits peak';
+    setText('comparisonContext', signalValue + '% HLG · ' + compactNumber(model.peak) + ' nits peak');
     const outputs = {};
     for (const name of ['extended', 'standard']) {
         try {
-            const display = displayModel(model.peak, surround, black.valueAsNumber, name === 'extended');
-            byId(name + 'Base').textContent = formatNumber(display.gamma.baseGamma, 4);
+            const extended = name === 'extended';
+            const display = extended === (gammaMode.value === 'extended') ? model
+                : displayModel(model.peak, surround, black.valueAsNumber, extended);
+            setText(name + 'Base', formatNumber(display.gamma.baseGamma, 4));
             outputs[name] = display.luminance(signal);
-            byId(name + 'Nits').textContent = nits(outputs[name]);
+            setText(name + 'Nits', nits(outputs[name]));
         } catch (error) {
             if (!(error instanceof RangeError)) throw error;
             byId(name + 'Base').textContent = '—';
@@ -255,9 +269,9 @@ function compareGamma({ model, signal, surround }, signalValue) {
         }
     }
     const difference = outputs.extended - outputs.standard;
-    byId('difference').textContent = !Number.isFinite(difference) ? ''
+    setText('difference', !Number.isFinite(difference) ? ''
         : difference === 0 ? 'Both models give the same output.'
-        : 'Extended is ' + compactNumber(Math.abs(difference)) + ' nits ' + (difference > 0 ? 'brighter.' : 'dimmer.');
+        : 'Extended is ' + compactNumber(Math.abs(difference)) + ' nits ' + (difference > 0 ? 'brighter.' : 'dimmer.'));
 }
 
 function showResult({ signal, model, peaks, surround, luminance }) {
@@ -267,15 +281,18 @@ function showResult({ signal, model, peaks, surround, luminance }) {
     const signalValue = Number((100 * signal).toPrecision(8));
     const shortSignal = compactNumber(signal * 100);
     const reading = mode === 'signal' ? shortSignal : formatNumber(mode === 'peak' ? model.peak : luminance, 2);
-    byId('resultMainLabel').textContent = mode === 'signal' ? 'HLG signal for ' + compactNumber(target.valueAsNumber) + ' nits'
+    setText('resultMainLabel', mode === 'signal' ? (luminance === 0 ? 'HLG signal at black clipping'
+        : 'HLG signal for ' + compactNumber(target.valueAsNumber) + ' nits')
         : mode === 'peak' ? 'Display peak'
-        : signal === 0.75 ? 'Reference white · 75% HLG' : 'Luminance at ' + shortSignal + '% HLG';
+        : signal === 0.75 ? 'Reference white · 75% HLG' : 'Luminance at ' + shortSignal + '% HLG');
     const output = byId('resultSignalLuminance');
-    output.textContent = reading;
-    output.parentElement.style.setProperty('--characters', reading.length);
-    byId('resultUnit').textContent = mode === 'signal' ? '%' : 'nits';
-    byId('resultContext').textContent = mode === 'signal' && showCodes.checked
-        ? (exactCode ? 'Code ' : 'Nearest code ') + nearest + ' · ' + nearestLuminance : '';
+    if (output.textContent !== reading) {
+        output.textContent = reading;
+        output.parentElement.style.setProperty('--characters', reading.length);
+    }
+    setText('resultUnit', mode === 'signal' ? '%' : 'nits');
+    setText('resultContext', mode === 'signal' && showCodes.checked
+        ? (exactCode ? 'Code ' : 'Nearest code ') + nearest + ' · ' + nearestLuminance : '');
     choices.hidden = peaks.length < 2;
     if (!choices.hidden) {
         choices.replaceChildren(...peaks.map((value, index) =>
@@ -285,30 +302,26 @@ function showResult({ signal, model, peaks, surround, luminance }) {
     const gammaLabel = gammaMode.selectedOptions[0].textContent;
     const inputLabel = mode === 'signal' ? compactNumber(target.valueAsNumber) + ' nits target'
         : shortSignal + '% HLG';
-    byId('optionSummary').textContent = inputLabel + ' · ' + gammaLabel;
-    if (!exactCode) {
-        byId('codeLabel').textContent = 'Nearest code';
-        byId('codeHelp').textContent = 'Signal falls between codes.';
-        byId('applyNearest').hidden = false;
-        byId('applyNearest').textContent = 'Use code ' + nearest;
-    } else {
-        byId('codeHelp').textContent = 'Code ' + nearest + ' represents ' + shortSignal + '% HLG.';
-    }
-    if (mode === 'signal' && luminance === 0) byId('resultMainLabel').textContent = 'HLG signal at clipping';
+    setText('optionSummary', inputLabel + ' · ' + gammaLabel);
+    setText('codeLabel', exactCode ? '10-bit code' : 'Nearest code');
+    setText('codeHelp', exactCode ? 'Code ' + nearest + ' equals ' + shortSignal + '% HLG.'
+        : 'This percentage sits between codes.');
+    byId('applyNearest').hidden = exactCode;
+    if (!exactCode) setText('applyNearest', 'Use code ' + nearest);
     byId('codeOutput').hidden = !showCodes.checked;
-    byId('codeOutputLabel').textContent = exactCode ? 'Code' : 'Nearest code';
-    byId('resultHLGSignalUsed').textContent = signalValue + '%';
-    byId('resultCode').textContent = nearest;
-    byId('resultCodeNits').textContent = nearestLuminance;
-    byId('resultPeak').textContent = compactNumber(model.peak) + ' nits';
-    byId('resultBlack').textContent = compactNumber(black.valueAsNumber, 6) + ' nits';
-    byId('resultGammaMode').textContent = gammaLabel;
-    byId('resultSurroundLuminance').textContent = compactNumber(surround, 3) + ' nits';
-    byId('resultBlackLiftValue').textContent = compactNumber(model.beta, 6);
-    byId('resultDisplayBaseGamma').textContent = formatNumber(model.gamma.baseGamma, 4);
-    byId('resultSurroundGammaFactor').textContent = '×' + compactNumber(model.gamma.surroundFactor, 6);
-    byId('resultEffectiveGamma').textContent = formatNumber(model.gamma.effectiveGamma, 4);
-    byId('resultLuminanceAt109').textContent = optionalNits(model, HLG_EXTENDED_RANGE_SIGNAL);
+    setText('codeOutputLabel', exactCode ? 'Code' : 'Nearest code');
+    setText('resultHLGSignalUsed', signalValue + '%');
+    setText('resultCode', String(nearest));
+    setText('resultCodeNits', nearestLuminance);
+    setText('resultPeak', compactNumber(model.peak) + ' nits');
+    setText('resultBlack', compactNumber(black.valueAsNumber, 6) + ' nits');
+    setText('resultGammaMode', gammaLabel);
+    setText('resultSurroundLuminance', compactNumber(surround, 3) + ' nits');
+    setText('resultBlackLiftValue', compactNumber(model.beta, 6));
+    setText('resultDisplayBaseGamma', formatNumber(model.gamma.baseGamma, 4));
+    setText('resultSurroundGammaFactor', '×' + compactNumber(model.gamma.surroundFactor, 6));
+    setText('resultEffectiveGamma', formatNumber(model.gamma.effectiveGamma, 4));
+    setText('resultLuminanceAt109', optionalNits(model, HLG_EXTENDED_RANGE_SIGNAL));
     compareGamma({ model, signal, surround }, shortSignal);
     updateCurve({ signal, model, logarithmic, showCodes: showCodes.checked });
 }
@@ -331,7 +344,7 @@ function stateHash() {
     if (byId('comparison').open) params.set('compare', '1');
     params.set('curve', byId('analysis').open ? '1' : '0');
     if (byId('metrics').open) params.set('details', '1');
-    if (logarithmic) params.set('scale', 'log');
+    params.set('scale', logarithmic ? 'log' : 'linear');
     return '#' + params;
 }
 
@@ -342,6 +355,11 @@ function replaceHash(hash) {
     url.hash = hash;
     if (location.href !== url.href) history.replaceState(null, '', url);
     return url.href;
+}
+
+function syncReset() {
+    byId('reset').classList.toggle('changed', !result || inputs.some(input => input.value !== input.defaultValue) ||
+        mode !== 'luminance' || preset.value !== '5' || gammaMode.value !== 'extended' || showCodes.checked || !logarithmic);
 }
 
 function update(writeAddress = true) {
@@ -360,7 +378,10 @@ function update(writeAddress = true) {
         byId('resultContext').textContent = '';
         choices.hidden = true;
         byId('optionSummary').textContent = '';
-        byId('comparisonContext').textContent = 'Check inputs to compare outputs.';
+        setText('codeLabel', '10-bit code');
+        setText('codeHelp', 'Enter a whole number from 4 to 1019.');
+        byId('applyNearest').hidden = true;
+        byId('comparisonContext').textContent = 'Enter valid inputs to compare both models.';
         byId('difference').textContent = '';
         markPeak(null);
         message.textContent = error.message;
@@ -374,8 +395,7 @@ function update(writeAddress = true) {
     compact.lastElementChild.textContent = result
         ? byId('resultSignalLuminance').textContent + ' ' + byId('resultUnit').textContent : '';
     copy.disabled = !result;
-    byId('reset').classList.toggle('changed', !result || inputs.some(input => input.value !== input.defaultValue) ||
-        mode !== 'luminance' || preset.value !== '5' || gammaMode.value !== 'extended' || showCodes.checked || logarithmic);
+    syncReset();
 }
 
 function restore() {
@@ -400,10 +420,11 @@ function restore() {
     gammaMode.value = legacy || params.get('extended') === '0' ? 'bt2100' : 'extended';
     showCodes.checked = params.has('codes') ? params.get('codes') === '1' : params.has('code');
     if (codeEntry && !percent.value) showCodes.checked = true;
-    logarithmic = params.get('scale') === 'log';
+    logarithmic = params.get('scale') !== 'linear';
+    syncScale();
     byId('advanced').open = mode !== 'luminance' || percent.valueAsNumber !== 75 ||
         black.valueAsNumber !== 0 || gammaMode.value !== 'extended' || showCodes.checked;
-    byId('analysis').open = params.has('curve') ? params.get('curve') === '1' : wide.matches || logarithmic;
+    byId('analysis').open = params.has('curve') ? params.get('curve') === '1' : wide.matches || params.has('scale');
     byId('metrics').open = params.get('details') === '1' || params.get('max') === '1';
     byId('comparison').open = params.get('compare') === '1';
     byId('guide').open = false;
@@ -437,14 +458,20 @@ function addSteps(input) {
         control.type = 'button';
         control.textContent = direction > 0 ? '+' : '−';
         control.setAttribute('aria-label', (direction > 0 ? 'Increase ' : 'Decrease ') + input.labels[0].textContent);
-        control.addEventListener('click', () => step(direction));
         return control;
     }
-    const field = input.parentElement;
-    const group = document.createElement('div');
-    group.className = 'number';
-    field.before(group);
-    group.append(field, button(-1), button(1));
+    let group = input.closest('.number');
+    if (!group) {
+        const field = input.parentElement;
+        group = document.createElement('div');
+        group.className = 'number';
+        field.before(group);
+        group.append(field, button(-1), button(1));
+    }
+    const [decrease, increase] = group.querySelectorAll('button');
+    steppers.set(input, [decrease, increase]);
+    decrease.addEventListener('click', () => step(-1));
+    increase.addEventListener('click', () => step(1));
     input.addEventListener('keydown', event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
@@ -471,10 +498,16 @@ for (const button of shortcuts) {
 byId('applyNearest').addEventListener('click', () => {
     code.dispatchEvent(new Event('input', { bubbles: true }));
 });
-for (const button of document.querySelectorAll('[data-scale]')) {
+for (const button of scales) {
     button.addEventListener('click', () => {
+        if (button.getAttribute('aria-pressed') === 'true') return;
         logarithmic = button.dataset.scale === 'log';
-        update();
+        syncScale();
+        syncReset();
+        if (result) {
+            updateCurve({ ...result, logarithmic, showCodes: showCodes.checked }, true);
+            replaceHash(stateHash());
+        }
     });
 }
 showCodes.addEventListener('change', () => {
@@ -513,3 +546,4 @@ copy.addEventListener('click', async () => {
 });
 window.addEventListener('hashchange', restore);
 restore();
+document.documentElement.removeAttribute('data-restoring');

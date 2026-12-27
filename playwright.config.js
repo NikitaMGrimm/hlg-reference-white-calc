@@ -1,19 +1,24 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const sites = [
+    { name: 'source', dir: '.', port: 4173 },
+    { name: 'built', dir: 'dist', port: 4174 }
+];
+
 export default defineConfig({
     testDir: './e2e',
     forbidOnly: !!process.env.CI,
-    use: {
-        baseURL: 'http://127.0.0.1:4173',
-        screenshot: 'only-on-failure'
-    },
-    webServer: {
-        command: 'python3 -m http.server 4173 --bind 127.0.0.1',
-        url: 'http://127.0.0.1:4173',
+    use: { screenshot: 'only-on-failure' },
+    webServer: sites.map(({ dir, port }) => ({
+        command: `python3 -m http.server ${port} --bind 127.0.0.1 --directory ${dir}`,
+        url: `http://127.0.0.1:${port}`,
         stderr: 'ignore'
-    },
-    projects: [
-        { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'mobile-webkit', use: { ...devices['iPhone 15 Pro'], browserName: 'webkit' } }
-    ]
+    })),
+    projects: sites.flatMap(({ name, port }) => {
+        const baseURL = `http://127.0.0.1:${port}`;
+        return [
+            { name: name + '-chromium', use: { ...devices['Desktop Chrome'], baseURL } },
+            { name: name + '-mobile-webkit', use: { ...devices['iPhone 15 Pro'], browserName: 'webkit', baseURL } }
+        ];
+    })
 });

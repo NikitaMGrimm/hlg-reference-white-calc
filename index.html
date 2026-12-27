@@ -8,7 +8,10 @@
     <script>
         // Set the palette before first paint, even when storage is unavailable.
         const systemDark = matchMedia('(prefers-color-scheme: dark)');
+        const wide = matchMedia('(min-width: 960px)');
         const root = document.documentElement;
+        // A shared calculation may have different inputs, units and open sections.
+        if (location.hash) root.setAttribute('data-restoring', '');
         try {
             const saved = localStorage.getItem('hlg-theme');
             if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
@@ -20,6 +23,11 @@
         applyTheme();
     </script>
     <link rel="stylesheet" href="styles.css">
+    <link rel="modulepreload" href="hlg.js">
+    <link rel="modulepreload" href="calculator.js">
+    <link rel="modulepreload" href="numbers.js">
+    <link rel="modulepreload" href="curve.js">
+    <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
@@ -33,7 +41,7 @@
     <input id="shareUrl" type="text" readonly autocomplete="off">
     <form method="dialog"><button>Done</button></form>
 </dialog>
-<noscript>Enable JavaScript to calculate luminance.</noscript>
+<noscript>JavaScript is required to run this calculator.</noscript>
 <main>
     <div class="setup">
         <div id="compactResult" aria-hidden="true" hidden><span></span><strong></strong></div>
@@ -42,7 +50,7 @@
                 <h2 id="resultMainLabel">Reference white · 75% HLG</h2>
                 <select id="peakChoices" aria-label="Matching display peaks" autocomplete="off" hidden></select>
             </div>
-            <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">nits</span></div>
+            <div class="reading"><strong id="resultSignalLuminance">203.15</strong> <span id="resultUnit">nits</span></div>
             <div id="messageArea"></div>
             <div id="resultContext"></div>
         </section>
@@ -57,9 +65,13 @@
             </div>
             <div class="row" id="peakGroup">
                 <label for="peakNits">Display peak</label>
-                <div class="field">
-                    <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off" aria-label="Display peak in nits">
-                    <span>nits</span>
+                <div class="number">
+                    <div class="field">
+                        <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off" aria-label="Display peak in nits">
+                        <span>nits</span>
+                    </div>
+                    <button type="button" aria-label="Decrease Display peak">−</button>
+                    <button type="button" aria-label="Increase Display peak">+</button>
                 </div>
             </div>
             <div class="row">
@@ -99,7 +111,7 @@
         </div>
 
         <details id="advanced">
-            <summary>Mode &amp; options <span id="optionSummary"></span></summary>
+            <summary>Mode &amp; options <span id="optionSummary">75% HLG · Extended</span></summary>
             <div class="fields" id="optionFields">
                 <div class="row">
                     <label for="mode">Calculate</label>
@@ -158,11 +170,15 @@
     <div class="plots">
         <details id="analysis">
             <summary>Signal curve</summary>
+            <script>
+                // Reserve the desktop plot before the rest of the document arrives.
+                if (wide.matches && !location.hash) document.getElementById('analysis').open = true;
+            </script>
             <div class="graph-header">
                 <span>Luminance (nits)</span>
                 <div class="switch" role="group" aria-label="Luminance scale">
-                    <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
-                    <button type="button" data-scale="log" aria-pressed="false">Log</button>
+                    <button type="button" data-scale="linear" aria-pressed="false">Linear</button>
+                    <button type="button" data-scale="log" aria-pressed="true">Log</button>
                 </div>
             </div>
             <div id="curve" role="slider" tabindex="0" aria-label="Inspect HLG signal" aria-describedby="graphHelp" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721">
@@ -170,10 +186,10 @@
             </div>
             <div class="axis-title">HLG signal (%) <span class="headroom">Above 100%</span></div>
             <div class="probe">
-                <span id="probeSignal">—</span>
-                <strong id="probeNits">—</strong>
+                <span id="probeSignal">75% HLG</span>
+                <strong id="probeNits">203.15 nits</strong>
             </div>
-            <p id="graphHelp">Tap, drag or use arrow keys to preview.</p>
+            <p id="graphHelp">Tap, drag, or use the arrow keys to inspect a point.</p>
             <div class="probe-actions" hidden>
                 <button type="button" id="usePoint">Use signal</button>
                 <button type="button" id="clearPoint">Cancel</button>
@@ -212,14 +228,14 @@
                         </tbody>
                     </table>
                     <p id="difference"></p>
-                    <p>Base gamma differs only from 400 to 2,000 nits. Filled dots show the difference (Δγ) at the limits, open dots just outside.</p>
-                    <p><b>Extended</b> stays continuous at every peak. Use <b>BT.2100</b> for reference monitor checks.</p>
+                    <p>Both formulas agree at 1,000 nits. Filled dots show the difference in base gamma (Δγ) at 400 and 2,000 nits. Open dots show where it drops to zero outside that range.</p>
+                    <p><b>Extended</b> follows one smooth curve across all peaks. Choose <b>BT.2100</b> to match the reference monitor standard.</p>
                 </div>
                 <a href="extended_gamma_formula_comparison.svg" aria-haspopup="dialog">
                     <span class="chart-caption"><span class="peak-key"></span>Enlarge chart</span>
                     <span class="gamma-plot">
-                        <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" width="1000" height="930" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
-                        <svg viewBox="0 0 400 372" aria-hidden="true">
+                        <img id="extendedGammaComparisonImage" class="gamma-image" src="extended_gamma_formula_comparison.svg" width="1000" height="930" alt="Base gamma and the difference between Extended and BT.2100 from 100 to 10,000 nits. Both models agree at 1,000 nits and outside 400 to 2,000 nits." decoding="sync">
+                        <svg class="peak-marker" viewBox="0 0 400 372" aria-hidden="true">
                             <path d="M0 44v144 M0 240v78" vector-effect="non-scaling-stroke"/>
                             <circle r="4"/>
                         </svg>
@@ -233,21 +249,22 @@
             <div class="guide-layout">
                 <div>
                     <h3>Display peak and black level</h3>
-                    <p>Measure a 100% HLG white patch in the display mode you’re using. The advertised HDR peak can differ. For 1000ext, enter 1000 nits. Use the measured black level in the same room, or keep zero for an ideal display.</p>
+                    <p>Measure a 100% HLG white patch in the display mode you plan to use. Advertised HDR peaks and PQ measurements can differ. For 1000ext, enter 1,000 nits.</p>
+                    <p>Measure black in the same room, or leave it at 0 for an ideal display.</p>
                 </div>
                 <div>
                     <h3>Room</h3>
-                    <p>Choose a preset or use <b>Custom nits</b> for the measured brightness of the area around the screen. One nit equals one cd/m².</p>
-                    <p>With a light meter, choose <b>From lux</b>. The calculator estimates surround brightness as lux × reflectivity ÷ π. Try 0.6 for a light wall or 0.18 for an 18% grey card.</p>
+                    <p>Pick a preset or select <b>Custom nits</b> to enter the luminance measured around the screen. One nit equals one cd/m².</p>
+                    <p><b>From lux</b> estimates surround luminance as lux × reflectivity ÷ π. Use about 0.6 for a light matte wall or 0.18 for an 18% grey card.</p>
                 </div>
                 <div>
                     <h3>Signal and code</h3>
-                    <p>75% HLG is reference white. 100% is the nominal peak. The ≈109% preset uses the highest video signal, which requires extra display headroom.</p>
-                    <p>A 10-bit code is a whole number that represents a signal level in a video file. In narrow range, 64 is black, 721 is reference white and 940 is the nominal peak. Turn on <b>Show 10-bit codes</b> in Mode &amp; options to enter a code from 4 to 1019.</p>
+                    <p>75% HLG is reference white and 100% is the nominal peak. The ≈109% preset uses all the available video headroom.</p>
+                    <p>In 10-bit narrow-range video, code 64 is black, 721 is reference white, and 940 is the nominal peak. Turn on <b>Show 10-bit codes</b> to enter any whole number from 4 to 1019.</p>
                 </div>
                 <div>
                     <h3>Working backwards</h3>
-                    <p>In <b>Mode &amp; options → Calculate</b>, choose <b>HLG signal</b> or <b>Display peak</b> and enter a target in nits. The peak search covers 100 to 10,000 nits. If several peaks match, tap one to inspect it.</p>
+                    <p>Open <b>Mode &amp; options → Calculate</b>, pick <b>HLG signal</b> or <b>Display peak</b>, and enter a target in nits. The calculator checks peaks from 100 to 10,000 nits. If several match, choose one beside the result.</p>
                 </div>
             </div>
         </details>
@@ -269,8 +286,7 @@
         <button type="button" id="zoom" aria-controls="zoomFrame">Zoom in</button>
         <button>Close</button>
     </form>
-    <div id="zoomFrame" role="region" aria-label="Gamma plots"></div>
+    <div id="zoomFrame" role="region" aria-label="Gamma comparison chart"></div>
 </dialog>
-<script type="module" src="app.js"></script>
 </body>
 </html>

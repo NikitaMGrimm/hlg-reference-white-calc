@@ -5,7 +5,7 @@ import {
 
 export function signalFromCode(code) {
     if (!Number.isInteger(code) || code < 4 || code > 1019) {
-        throw new RangeError('Enter a whole 10-bit code from 4 to 1019.');
+        throw new RangeError('Enter a whole number from 4 to 1019.');
     }
     return (code - 64) / 876;
 }
@@ -32,7 +32,7 @@ export function displayModel(peak, surround, black, forceExtended) {
 // For a clipped zero, use the highest signal on the zero plateau.
 export function solveSignal(target, model) {
     if (!Number.isFinite(target) || target < 0) {
-        throw new RangeError('Target luminance must be finite and non-negative.');
+        throw new RangeError('Target luminance must be 0 or greater.');
     }
     const { peak, gamma, beta } = model;
     const logScene = (Math.log(target) - Math.log(peak)) / gamma.effectiveGamma;
@@ -43,7 +43,7 @@ export function solveSignal(target, model) {
     const min = HLG_TOTAL_RANGE_MIN_SIGNAL;
     const max = HLG_EXTENDED_RANGE_SIGNAL;
     if (signal < min - 1e-14 || signal > max + 1e-14) {
-        throw new RangeError('Target is outside the HLG range for this display. Change the peak or target.');
+        throw new RangeError('Target is outside the HLG range for this display. Try a different peak or target.');
     }
     if (target === 0) {
         // Rounding at the clamp can otherwise leave a positive residual.
@@ -52,7 +52,7 @@ export function solveSignal(target, model) {
     const bounded = Math.min(max, Math.max(min, signal));
     const rendered = model.luminance(bounded);
     if (Math.abs(rendered - target) > 1e-8 * target) {
-        throw new RangeError('Target is too close to the black clamp to resolve.');
+        throw new RangeError('Target is too close to the display black clamp to calculate a signal.');
     }
     return bounded;
 }
@@ -84,7 +84,7 @@ function turningPoint(low, high, valueAt, sign) {
 
 export function solvePeaks(target, signal, surround, black, forceExtended = false) {
     if (!Number.isFinite(target) || target <= 0 || signal === 0) {
-        throw new RangeError('Use a positive target and a nonzero signal to solve for peak.');
+        throw new RangeError('Enter a target above 0 and a nonzero HLG signal to solve for display peak.');
     }
     const roots = [];
     function residual(peak) {
@@ -132,7 +132,7 @@ export function solvePeaks(target, signal, surround, black, forceExtended = fals
             }
         }
         if (points.every(point => Math.abs(point.y) < target * 1e-13)) {
-            throw new RangeError('This signal produces the target throughout a peak interval. Choose a different signal.');
+            throw new RangeError('This signal hits the target throughout a peak interval. Try a different signal.');
         }
         for (const [i, { x, y }] of points.entries()) {
             if (!Number.isFinite(y)) continue;
@@ -147,7 +147,7 @@ export function solvePeaks(target, signal, surround, black, forceExtended = fals
         }
     }
     if (!roots.length) {
-        throw new RangeError('No matching peak from 100 to 10,000 cd/m². Check the target, black level and gamma mode.');
+        throw new RangeError('No matching peak between 100 and 10,000 nits. Check the target, black level, and gamma model.');
     }
     return roots.sort((a, b) => a - b);
 }

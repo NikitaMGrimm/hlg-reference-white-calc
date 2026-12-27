@@ -6,9 +6,11 @@
   "scripts": {
     "test": "node --test",
     "check": "node --check hlg.js && node --check calculator.js && node --check numbers.js && node --check curve.js && node --check app.js && node scripts/generate-gamma-comparison-svg.js --check && node --test",
-    "test:browser": "playwright test"
+    "test:browser": "npm run build && playwright test",
+    "build": "node scripts/build.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.1"
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2"
   }
 }

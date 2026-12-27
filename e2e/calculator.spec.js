@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test.beforeEach(async ({ page }) => {
     page.on('pageerror', error => { throw error; });
     await page.goto('/');
+    await expect(page.locator('#peakNits')).toHaveAttribute('aria-invalid', 'false');
     await expect(page.locator('#resultSignalLuminance')).toHaveText('203.15');
 });
 
@@ -11,6 +12,7 @@ test('the default view only asks for peak and room', async ({ page, isMobile }) 
     await expect(page.locator('#peakNits')).toBeVisible();
     await expect(page.locator('#preset')).toBeVisible();
     await expect(page.locator('#curve')).toBeVisible({ visible: !isMobile });
+    await expect(page.locator('[data-scale="log"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#optionSummary')).toHaveText('75% HLG · Extended');
     await expect(page.locator('#extendedGammaComparisonImage')).toBeHidden();
     await expect(page.locator('#guide h3').first()).toBeHidden();
@@ -157,13 +159,14 @@ test('presets, lux, black lift and display choices round trip in shared links', 
     await page.locator('#blackLevelNits').fill('0.005');
     if (isMobile) await page.locator('#analysis summary').click();
     await page.locator('#metrics summary').click();
-    await page.locator('[data-scale="log"]').click();
+    await page.locator('[data-scale="linear"]').click();
     const before = await page.locator('#resultSignalLuminance').textContent();
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.locator('#copyLink').click();
     const url = await page.locator('#shareUrl').inputValue();
     await page.getByRole('button', { name: 'Done' }).click();
     expect(url).toContain('code=60');
+    expect(url).toContain('scale=linear');
     await page.goto('/');
     await page.goto(url);
     await expect(page.locator('#preset')).toHaveValue('lux');
@@ -173,10 +176,12 @@ test('presets, lux, black lift and display choices round trip in shared links', 
     await expect(page.locator('#luminanceAt109Row')).toBeVisible();
     await expect(page.locator('#gammaMode')).toHaveValue('extended');
     await expect(page.locator('#codeValue')).toBeVisible();
-    await expect(page.locator('[data-scale="log"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-scale="linear"]')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#preset').selectOption('10');
     await expect(page.locator('#roomLux')).toBeHidden();
     await expect(page.locator('#ambientNits')).toHaveValue('10');
+    await page.locator('#reset').click();
+    await expect(page.locator('[data-scale="log"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('curve probing works by touch, pointer and keyboard without silently editing the signal', async ({ page, isMobile }) => {
@@ -185,7 +190,7 @@ test('curve probing works by touch, pointer and keyboard without silently editin
     await expect(page.locator('#probeSignal')).toHaveText('75% HLG');
     const line = chart.locator('path.eotf');
     const original = await line.getAttribute('d');
-    await page.locator('[data-scale="log"]').click();
+    await page.locator('[data-scale="linear"]').click();
     await expect(line).not.toHaveAttribute('d', original);
     if (isMobile) await chart.tap();
     else await chart.click();
@@ -195,6 +200,9 @@ test('curve probing works by touch, pointer and keyboard without silently editin
     await expect(chart).toHaveAttribute('aria-valuenow', '4');
     await chart.press('End');
     await expect(page.locator('#probeNits')).toHaveText('1810.88 nits');
+    await page.locator('[data-scale="log"]').click();
+    await expect(chart).toHaveAttribute('aria-valuenow', '1019');
+    await expect(line).toHaveAttribute('d', original);
     await chart.press('ArrowLeft');
     await page.locator('#usePoint').click();
     await expect(page.locator('#codeValue')).toHaveValue('1018');
@@ -202,6 +210,30 @@ test('curve probing works by touch, pointer and keyboard without silently editin
     await page.locator('#advanced summary').click();
     await page.locator('#showCodes').check();
     await expect(page.locator('#probeSignal')).toContainText('code 1018');
+});
+
+test('rapid signal edits keep the plotted point and comparison in sync', async ({ page }) => {
+    await page.goto('/#curve=1&compare=1&signal=70');
+    const graph = page.locator('#plot .eotf');
+    await expect(graph).toBeVisible();
+    const original = await graph.getAttribute('d');
+    const readings = await page.locator('#hlgSignalLevel').evaluate(input => {
+        return ['75', '0', '1.5', '100', '70'].map(value => {
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            return ['resultSignalLuminance', 'probeNits', 'extendedNits'].map(id =>
+                document.getElementById(id).textContent);
+        });
+    });
+    expect(readings).toEqual(['203.15', '0.00', '0.0112221', '1000.00', '150.30'].map(value =>
+        [value, value + ' nits', value + ' nits']));
+    await expect(graph).toHaveAttribute('d', original);
+    await page.locator('#analysis summary').click();
+    await page.locator('#peakNits').fill('600');
+    await page.locator('#analysis summary').click();
+    await expect(graph).not.toHaveAttribute('d', original);
+    await expect(page.locator('#probeNits')).toHaveText('103.88 nits');
+    await expect(page.locator('#extendedNits')).toHaveText('103.88 nits');
 });
 
 test('signal shortcuts and inline steps work without showing codes', async ({ page }) => {
@@ -253,7 +285,8 @@ test('the guide and inline comparison are optional and follow the current calcul
     await page.locator('#comparison summary').click();
     const image = page.locator('#extendedGammaComparisonImage');
     await expect(image).toBeVisible();
-    await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await expect.poll(() => image.evaluate(img => img instanceof HTMLImageElement
+        ? img.naturalWidth : img.querySelector('.difference').getTotalLength())).toBeGreaterThan(0);
     await expect(page.locator('#standardNits')).toHaveText('203.15 nits');
     await page.locator('#peakNits').fill('600');
     await expect(page.locator('#extendedNits')).toHaveText('137.29 nits');
@@ -388,7 +421,7 @@ test('both charts follow the system and local theme without losing the current p
     const light = [252, 252, 250];
     const dark = [17, 18, 18];
 
-    // Sample the rendered external SVG. Its media query is independent of page CSS.
+    // The source uses a standalone image. The build inlines the same SVG.
     async function checkPalette(background, img = image) {
         const color = 'rgb(' + background.join(', ') + ')';
         await expect(page.locator('html')).toHaveCSS('background-color', color);
@@ -396,6 +429,9 @@ test('both charts follow the system and local theme without losing the current p
             background === dark ? 'rgb(146, 174, 255)' : 'rgb(21, 63, 196)');
         await expect(chart).toHaveAttribute('aria-valuenow', selected);
         await expect.poll(() => img.evaluate(async element => {
+            if (element instanceof SVGSVGElement) {
+                return getComputedStyle(element.querySelector('rect')).fill.match(/\d+/g).map(Number);
+            }
             await element.decode();
             const ctx = document.createElement('canvas').getContext('2d');
             ctx.drawImage(element, 0, 0);
@@ -408,16 +444,17 @@ test('both charts follow the system and local theme without losing the current p
     await checkPalette(dark);
     await image.click();
     await expect(dialog).toBeVisible();
-    const box = await dialog.locator('img').boundingBox();
+    const zoomImage = dialog.locator('.gamma-image');
+    const box = await zoomImage.boundingBox();
     expect(box.x).toBeGreaterThan(0);
     expect(box.y).toBeGreaterThan(0);
     expect(box.x + box.width).toBeLessThan(page.viewportSize().width);
     expect(box.y + box.height).toBeLessThan(page.viewportSize().height);
-    await checkPalette(dark, dialog.locator('img'));
+    await checkPalette(dark, zoomImage);
     const zoom = dialog.locator('#zoom');
     await expectStable(zoom, () => zoom.click());
     await expect(zoom).toHaveText('Fit');
-    expect((await dialog.locator('img').boundingBox()).width).toBeGreaterThan(box.width * 1.5);
+    expect((await zoomImage.boundingBox()).width).toBeGreaterThan(box.width * 1.5);
     const frame = dialog.locator('#zoomFrame');
     await expect(frame).toHaveJSProperty('scrollLeft', 0);
     await expect(frame).toHaveJSProperty('scrollTop', 0);
@@ -433,13 +470,13 @@ test('both charts follow the system and local theme without losing the current p
     await expectStable(zoom, () => zoom.click());
     await expect(zoom).toHaveText('Zoom in');
     await page.emulateMedia({ colorScheme: 'light' });
-    await checkPalette(light, dialog.locator('img'));
+    await checkPalette(light, zoomImage);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
     await expectStable(theme, () => theme.selectOption('dark'));
     await checkPalette(dark);
     await image.click();
-    await checkPalette(dark, dialog.locator('img'));
+    await checkPalette(dark, zoomImage);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await page.reload();

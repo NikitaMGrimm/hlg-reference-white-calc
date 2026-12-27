@@ -28,11 +28,13 @@ At zero luminance, several sub-black codes can clip to the same output. The sign
 
 The peak solver recalculates gamma and black lift for each candidate. The search requires a positive target and a nonzero signal. If several peaks match, choose one to inspect its curve.
 
-**Signal curve** opens beside the calculator on wide screens. On a phone, tap the heading to open it. Tap or drag across the graph to preview a signal. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use signal** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+**Signal curve** opens beside the calculator on wide screens. On a phone, tap the heading to open it. The default **Log** scale expands the shadows and places zero and values below the plotted range on the baseline. Switch to **Linear** for evenly spaced luminance steps. Switching scales keeps your selected point.
+
+Tap or drag across the graph to preview a signal. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use signal** loads the point in luminance mode.
 
 **Calculation details** shows the signal with extra precision, together with the black lift, gamma values and output at the maximum video code.
 
-**Copy link** saves the settings, gamma model and selected solution in the URL fragment. Earlier links retain their original gamma model. **Reset** restores the defaults. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
+**Copy link** saves the settings, gamma model, plot scale and selected solution in the URL fragment. Earlier links retain their original gamma model. Links without a scale use **Log**. **Reset** restores the defaults. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
 
 The calculator and charts follow the device theme by default. Choose **Light theme** or **Dark theme** in the footer to override it on this device. The theme stays local when you share a calculation.
 
@@ -103,18 +105,21 @@ BT.2100 specifies the coefficient `a = 0.17883277` to finite precision. With tha
 
 ## Development
 
-The site has no runtime dependencies and can be served directly by GitHub Pages.
-
-Run syntax checks and the numerical and static regression tests with Node.js 24.
-
-```bash
-npm run check
-```
-
-The browser suite uses Playwright with desktop Chromium and mobile WebKit. It starts a temporary server on the loopback interface using Python 3. CI also installs the browser system libraries on its own runner.
+The source works on any static HTTP server. For deployment, use Node.js 24 to build the optimized site.
 
 ```bash
 npm ci
+npm run check
+npm run build
+```
+
+Serve the contents of `dist/`. The page includes the styles, calculator and gamma chart in one response. Keep the standalone SVG alongside it so the chart can also open in a separate tab. There are no runtime dependencies.
+
+`npm run check` verifies syntax, the generated chart, numerical results and page defaults. After changing the chart generator, run `node scripts/generate-gamma-comparison-svg.js` to refresh the standalone SVG.
+
+The browser suite builds the site and tests both versions in desktop Chromium and mobile WebKit. It starts temporary loopback servers using Python 3. CI also installs the browser system libraries on its own runner.
+
+```bash
 npx playwright install --only-shell chromium webkit
 npm run test:browser
 ```

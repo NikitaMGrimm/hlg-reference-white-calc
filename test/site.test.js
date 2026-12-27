@@ -88,7 +88,12 @@ test('the initial page settings reproduce EBU reference white', () => {
     assert.deepEqual([peak, surround, signal, black], [1000, 5, 75, 0]);
     assert.match(html, /<option value="extended" selected>Extended<\/option>/);
     const { effectiveGamma } = calculateSystemGamma(peak, surround, true);
-    assert.equal(formatNumber(calculateSignalLuminance(signal / 100, peak, effectiveGamma), 2), '203.15');
+    const reading = formatNumber(calculateSignalLuminance(signal / 100, peak, effectiveGamma), 2);
+    assert.equal(reading, '203.15');
+    assert.ok(html.includes(`id="resultSignalLuminance">${reading}</strong>`));
+    assert.ok(html.includes(`id="probeNits">${reading} nits</strong>`));
+    assert.ok(html.includes(`id="optionSummary">${signal}% HLG · Extended</span>`));
+    assert.match(html, /data-scale="log" aria-pressed="true"/);
     assert.doesNotMatch(html, /QD-OLED|approximateQDOLEDBlack/);
     assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
 });

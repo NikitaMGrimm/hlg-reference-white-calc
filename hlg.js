@@ -32,7 +32,7 @@ function assertPositive(name, value) {
 export function inverseHlgOetf(signal) {
     assertFinite('HLG signal', signal);
     if (signal < 0) {
-        throw new RangeError('HLG signal must be non-negative.');
+        throw new RangeError('HLG signal must be 0 or greater.');
     }
 
     if (signal <= 0.5) {
@@ -47,7 +47,7 @@ export function calculateSurroundLuminance(roomLux, reflectivity) {
     assertFinite('Surround reflectivity', reflectivity);
 
     if (roomLux < 0) {
-        throw new RangeError('Room illuminance must be non-negative.');
+        throw new RangeError('Room illuminance must be 0 or greater.');
     }
     if (reflectivity < 0 || reflectivity > 1) {
         throw new RangeError('Surround reflectivity must be between 0 and 1.');
@@ -100,13 +100,13 @@ export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
     assertPositive('System gamma', systemGamma);
 
     if (blackNits < 0) {
-        throw new RangeError('Black level luminance must be non-negative.');
+        throw new RangeError('Black level must be 0 or greater.');
     }
     if (blackNits === 0) {
         return 0;
     }
     if (blackNits >= peakNits) {
-        throw new RangeError('Black level luminance must be lower than nominal peak luminance.');
+        throw new RangeError('Black level must be lower than the display peak.');
     }
 
     // Subtracting nearly equal logarithms can lose the black/peak separation
@@ -142,12 +142,12 @@ export function calculateBlackLevelLift(blackNits, peakNits, systemGamma) {
         if (logBeta - LOG_HALF <= logTolerance) {
             return 0.5;
         }
-        throw new RangeError('Black level is too high for the HLG low-light black-lift branch.');
+        throw new RangeError('Black level is too high for the HLG low-light black-lift branch at this display peak.');
     }
 
     const beta = Math.exp(logBeta);
     if (!Number.isFinite(beta) || beta === 0) {
-        throw new RangeError('Black-level lift is outside the representable numeric domain.');
+        throw new RangeError('Black level is too small to calculate black lift accurately.');
     }
 
     return Math.min(beta, 0.5);
@@ -158,7 +158,7 @@ export function applyBlackLevelLift(signal, beta) {
     assertFinite('Black-level lift', beta);
 
     if (beta < 0 || beta > 0.5) {
-        throw new RangeError('Black-level lift must be in the range [0, 0.5].');
+        throw new RangeError('Black lift must be between 0 and 0.5.');
     }
 
     return Math.max(0, (1 - beta) * signal + beta);
@@ -195,7 +195,7 @@ export function calculateSignalLuminance(signal, peakNits, systemGamma, beta = 0
     }
 
     if (!Number.isFinite(luminance) || luminance <= 0) {
-        throw new RangeError('Calculated luminance is outside the supported domain.');
+        throw new RangeError('Output luminance is outside the range this calculator can compute.');
     }
 
     return luminance;

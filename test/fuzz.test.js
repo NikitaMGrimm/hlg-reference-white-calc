@@ -706,14 +706,14 @@ test('subnormal and large finite inputs are either representable or rejected exp
     );
     assert.throws(
         () => calculateBlackLevelLift(Number.MIN_VALUE, Number.MAX_VALUE, 0.1),
-        /representable numeric domain/
+        /too small to calculate black lift/
     );
 
     assert.equal(calculateSurroundLuminance(Number.MIN_VALUE, 1), 0);
     assert.ok(Number.isFinite(inverseHlgOetf(Number.MIN_VALUE)));
     assert.throws(
         () => calculateSignalLuminance(TOTAL_RANGE_MAX, Number.MAX_VALUE, 1.2),
-        /outside the supported domain/
+        /outside the range this calculator can compute/
     );
 });
 
@@ -824,7 +824,7 @@ test('stable inverse OETF passes the former premature-overflow interval', () => 
     assert.equal(inverseHlgOetf(representableLimit + 0.01), Infinity);
     assert.throws(
         () => calculateSignalLuminance(representableLimit + 0.01, 1000, 1.2),
-        /outside the supported domain/
+        /outside the range this calculator can compute/
     );
 });
 
@@ -922,13 +922,24 @@ test('generated graph paths preserve logarithmic bounds and both strict disconti
         return 44 + (1.8 - gamma) / (1.8 - 0.8) * 144;
     }
 
+    // Test the segments the browser draws as well as their endpoints. Fewer
+    // vertices are safe on a straight line than on the magnified difference.
+    function checkInterpolation(segment, low, high, ordinate) {
+        assert.ok(segment.length >= 2);
+        for (let i = 1; i < segment.length; i++) {
+            const peak = low * (high / low) ** ((i - 0.5) / (segment.length - 1));
+            const midpoint = (segment[i - 1][1] + segment[i][1]) / 2;
+            assertClose(midpoint, ordinate(peak), 'interpolated y', { relative: 0, absolute: 0.015 });
+        }
+    }
+
     const pathPoints = strictPaths.map(points);
     const extendedPoints = points(extendedPath);
     // Verify the actual samples against the independent formula on each branch.
     const ranges = [[100, 400, true], [400, 2000, false], [2000, 10000, true], [100, 10000, true]];
     for (const [i, segment] of [...pathPoints, extendedPoints].entries()) {
-        assert.equal(segment.length, 180);
         const [low, high, extended] = ranges[i];
+        checkInterpolation(segment, low, high, peak => graphY(oracleBaseGamma(peak, extended)));
         for (const [index, [px, py]] of segment.entries()) {
             const peak = index === segment.length - 1 ? high : low * (high / low) ** (index / (segment.length - 1));
             assertClose(px, graphX(peak), 'sample x', { relative: 0, absolute: 5e-5 });
@@ -943,7 +954,8 @@ test('generated graph paths preserve logarithmic bounds and both strict disconti
     const difference = svg.match(/<path class="difference" d="([^"]+)"\/>/)[1];
     assert.equal(difference.match(/M/g).length, 3, 'difference has three separate branches');
     const middle = points(difference);
-    assert.equal(middle.length, pathPoints[1].length);
+    checkInterpolation(middle, 400, 2000, peak =>
+        318 - (oracleBaseGamma(peak, true) - oracleBaseGamma(peak, false)) * 78 / 0.012);
     for (const [i, [px, py]] of middle.entries()) {
         const peak = 400 * 5 ** (i / (middle.length - 1));
         const delta = oracleBaseGamma(peak, true) - oracleBaseGamma(peak, false);

@@ -9,6 +9,7 @@
     --field: #f0f0ec;
     --edge: #8e918c;
     --accent: #153fc4;
+    --amber: #b94a05;
     --error: #b42c11;
     color: var(--ink);
     background: var(--paper);
@@ -25,10 +26,12 @@
     --field: #292b2b;
     --edge: #858986;
     --accent: #92aeff;
+    --amber: #ffaf73;
     --error: #ff917a;
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
+[data-restoring] main { visibility: hidden }
 body {
     width: min(600px, 100% - 2 * clamp(16px, 5vw, 32px));
     margin: clamp(24px, 7svh, 80px) auto 32px;
@@ -89,7 +92,7 @@ h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing
 .reading {
     display: flex; align-items: baseline; gap: .16em; min-height: var(--size); line-height: 1;
     /* Fit the number and unit in the actual column, including classic scrollbars. */
-    font-size: min(var(--size), calc(100cqi / (.58 * var(--characters, 7) + .85)));
+    font-size: min(var(--size), calc(100cqi / (.58 * var(--characters, 6) + .85)));
     white-space: nowrap;
 }
 .reading strong { font-weight: 500; letter-spacing: -.05em; margin-left: -.035em; min-width: 0 }
@@ -190,9 +193,9 @@ td { font-weight: 600 }
 .peak-key { color: var(--muted) }
 .peak-key:not(:empty)::before { content: ''; display: inline-block; height: 1em; margin-right: 6px; border-left: 2px dashed var(--ink); vertical-align: -.1em }
 .gamma-plot { display: block; position: relative }
-.gamma-plot img { display: block; width: 100%; height: auto }
-.gamma-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4 }
-.gamma-plot circle { fill: var(--accent); stroke: var(--paper); stroke-dasharray: none }
+.gamma-image { display: block; width: 100%; height: auto }
+.peak-marker { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4 }
+.peak-marker circle { fill: var(--accent); stroke: var(--paper); stroke-dasharray: none }
 #enlarged {
     --fit-width: min(96vw, (100dvh - 76px) / .93);
     width: 96vw; height: 100dvh; max-width: none; max-height: none;

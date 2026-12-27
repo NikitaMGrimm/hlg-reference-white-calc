@@ -37,12 +37,19 @@ function tickLabel(n) {
 
 export function createCurve(useCode) {
     const container = document.getElementById('curve');
+    const section = container.closest('details');
     const plot = document.getElementById('plot');
     const actions = document.querySelector('.probe-actions');
     const signalLabel = document.getElementById('probeSignal');
     const nitsLabel = document.getElementById('probeNits');
     const cursor = element('g', {});
+    const guide = element('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' });
+    const dot = element('circle', { r: 6, fill: 'var(--ink)', stroke: 'var(--paper)', 'stroke-width': 2 });
+    cursor.append(guide, dot);
+    const linePath = element('path', { class: 'eotf', stroke: 'var(--accent)', 'stroke-width': 2.5, fill: 'none' });
     let data;
+    let drawn;
+    let points;
     let selectedCode = null;
     const top = 17;
     let left, width, bottom, x, y;
@@ -54,29 +61,29 @@ export function createCurve(useCode) {
         const luminance = data.model.luminance(signal);
         const px = x(signal);
         const py = y(luminance);
-        cursor.replaceChildren(
-            element('path', { d: 'M' + left + ' ' + py + 'H' + px + 'M' + px + ' ' + top + 'V' + bottom,
-                fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }),
-            element('circle', { cx: px, cy: py, r: 6, fill: 'var(--ink)', stroke: 'var(--paper)', 'stroke-width': 2 })
-        );
+        guide.setAttribute('d', 'M' + left + ' ' + py + 'H' + px + 'M' + px + ' ' + top + 'V' + bottom);
+        dot.setAttribute('cx', px);
+        dot.setAttribute('cy', py);
         const nearest = nearestCode(signal);
-        signalLabel.textContent = compactNumber(signal * 100) + '% HLG';
+        let label = compactNumber(signal * 100) + '% HLG';
         if (data.showCodes) {
-            signalLabel.textContent += (matchesCode(signal, nearest) ? ' · code ' : ' · nearest code ') + nearest;
+            label += (matchesCode(signal, nearest) ? ' · code ' : ' · nearest code ') + nearest;
         }
+        signalLabel.textContent = label;
         nitsLabel.textContent = formatNumber(luminance, 2) + ' nits';
         actions.hidden = selectedCode === null;
         container.setAttribute('aria-valuenow', nearest);
         container.setAttribute('aria-valuetext', signalLabel.textContent + ', ' + nitsLabel.textContent);
     }
 
-    function draw() {
-        plot.replaceChildren();
-        const available = container.clientWidth;
-        if (!available || !data || !container.closest('details').open) return;
+    function point(signal) {
+        return x(signal).toFixed(2) + ' ' + y(data.model.luminance(signal)).toFixed(2);
+    }
+
+    function drawAxes(available, height) {
         left = 50;
         width = available - left - 11;
-        bottom = container.clientHeight - 26;
+        bottom = height - 26;
         const { model, logarithmic } = data;
         const { ticks, fraction } = axis(model.luminance(max), logarithmic);
         if (!ticks.every(Number.isFinite) || !(ticks[1] > 0)) throw new RangeError();
@@ -98,18 +105,37 @@ export function createCurve(useCode) {
             fragment.append(line(x(s), top, x(s), bottom), label(x(s), bottom + 20, s * 100, 'middle'));
         }
 
-        // Include every 10-bit code and the exact continuous input in the plot.
-        const samples = Array.from({ length: 1016 }, (_, i) => signalFromCode(i + 4));
-        samples.push(data.signal);
-        samples.sort((a, b) => a - b);
-        const path = samples.map(s => x(s).toFixed(2) + ' ' + y(model.luminance(s)).toFixed(2)).join(' L');
-        const curve = 'M' + path;
-        fragment.append(
-            element('path', { d: curve, class: 'eotf', stroke: 'var(--accent)', 'stroke-width': 2.5, fill: 'none' }),
-            cursor
-        );
-        plot.append(fragment);
+        // The transfer curve depends on the display, not the signal being inspected.
+        points = Array.from({ length: 1016 }, (_, i) => point(signalFromCode(i + 4)));
+        plot.replaceChildren(fragment, linePath, cursor);
+    }
+
+    function draw() {
+        if (!data || !section.open) return;
+        const available = container.clientWidth;
+        const height = container.clientHeight;
+        if (!available || !height) return;
+        const { model, logarithmic, signal } = data;
+        const resized = !drawn || available !== drawn.available || height !== drawn.height;
+        if (!resized && drawn.data === data) return;
+        const previous = drawn?.data.model;
+        const redraw = resized || logarithmic !== drawn.data.logarithmic ||
+            model.peak !== previous.peak || model.beta !== previous.beta ||
+            model.gamma.effectiveGamma !== previous.gamma.effectiveGamma;
+        if (redraw) drawAxes(available, height);
+        if (redraw || signal !== drawn.data.signal) {
+            // Insert a continuous input between its two adjacent 10-bit samples.
+            const nearest = nearestCode(signal);
+            const sample = signalFromCode(nearest);
+            let path = points;
+            if (signal !== sample) {
+                path = points.slice();
+                path.splice(nearest - 4 + (signal > sample ? 1 : 0), 0, point(signal));
+            }
+            linePath.setAttribute('d', 'M' + path.join(' L'));
+        }
         select(selectedCode);
+        drawn = { data, available, height };
     }
 
     function render() {
@@ -121,8 +147,9 @@ export function createCurve(useCode) {
             data = null;
         }
         if (!data) {
+            drawn = null;
             plot.replaceChildren();
-            signalLabel.textContent = hasResult ? 'Curve out of range' : '—';
+            signalLabel.textContent = hasResult ? 'Curve is out of range' : '—';
             nitsLabel.textContent = '';
             actions.hidden = true;
             container.removeAttribute('aria-valuetext');
@@ -133,7 +160,8 @@ export function createCurve(useCode) {
 
     function inspect(event) {
         const offset = event.clientX - container.getBoundingClientRect().left - left;
-        select(Math.round(4 + 1015 * offset / width));
+        const code = Math.round(4 + 1015 * offset / width);
+        if (code !== selectedCode) select(code);
     }
     container.addEventListener('pointerdown', event => {
         if (!data || !event.isPrimary || event.button !== 0) return;
@@ -156,10 +184,10 @@ export function createCurve(useCode) {
     });
     document.getElementById('clearPoint').addEventListener('click', () => select(null));
     document.getElementById('usePoint').addEventListener('click', () => useCode(selectedCode, data.model.peak));
-    container.closest('details').addEventListener('toggle', render);
+    section.addEventListener('toggle', render);
     new ResizeObserver(render).observe(container);
-    return next => {
-        selectedCode = null;
+    return (next, keepSelection = false) => {
+        if (!keepSelection) selectedCode = null;
         data = next;
         render();
     };
