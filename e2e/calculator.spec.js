@@ -1,0 +1,135 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+    page.on('pageerror', error => { throw error; });
+    await page.goto('/');
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('203.15');
+});
+
+test('code entry, signal precision, validation and reset', async ({ page }) => {
+    const code = page.locator('#codeValue');
+    const signal = page.locator('#hlgSignalLevel');
+    const result = page.locator('#resultSignalLuminance');
+    await expect(code).toHaveValue('721');
+    await code.fill('940');
+    await expect(signal).toHaveValue('100');
+    await expect(result).toHaveText('1000.00');
+    await code.fill('1019');
+    await expect(result).toHaveText('1810.88');
+    await code.fill('4');
+    await expect(result).toHaveText('0.00');
+    await code.fill('4.5');
+    await expect(page.locator('#messageArea')).toContainText('whole');
+    await expect(page.locator('#copyLink')).toBeDisabled();
+    await expect(page.locator('#plot path')).toHaveCount(0);
+    await signal.fill('1.5');
+    await expect(result).toHaveText('0.0112221');
+    await expect(code).toHaveValue('77');
+    await expect(page.locator('#quantization')).toBeVisible();
+    await signal.fill('109.018265');
+    await expect(signal).toHaveAttribute('aria-invalid', 'true');
+    await page.locator('[data-code="721"]').click();
+    await page.locator('#peakNits').fill('1000.5');
+    await page.locator('#peakNits').press('ArrowUp');
+    await expect(page.locator('#peakNits')).toHaveValue('1001.5');
+    await page.locator('#reset').click();
+    await expect(result).toHaveText('203.15');
+    await expect(page).toHaveURL('/');
+});
+
+test('the inverse signal distinguishes continuous results and nearest codes', async ({ page }) => {
+    await page.locator('[data-mode="signal"]').click();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('75');
+    await page.locator('#targetNits').fill('100');
+    await expect(page.locator('#resultCode')).toHaveText('616');
+    await page.locator('[data-mode="luminance"]').click();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('100.00');
+    await page.locator('[data-mode="signal"]').click();
+    await page.locator('#targetNits').fill('2000');
+    await expect(page.locator('#messageArea')).toContainText('outside');
+    await page.locator('#targetNits').fill('0');
+    await expect(page.locator('#messageArea')).toContainText('clipping');
+});
+
+test('inverse peak lists both answers and respects discontinuities', async ({ page }) => {
+    await page.locator('[data-mode="peak"]').click();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('1000.00');
+    await page.locator('#targetNits').fill('342');
+    const choices = page.locator('#peakChoices button');
+    await expect(choices).toHaveCount(2);
+    await choices.last().click();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('2012.68');
+    await expect(page).toHaveURL(/solution=1/);
+    await page.reload();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('2012.68');
+    await page.locator('#targetNits').fill('100.5');
+    await expect(page.locator('#messageArea')).toContainText('No matching peak');
+    await page.locator('#advanced summary').click();
+    await page.locator('#forceExtendedGamma').check();
+    await expect(page.locator('#messageArea')).not.toContainText('No matching peak');
+    await expect(page.locator('#extendedGammaComparisonImage img')).toBeVisible();
+});
+
+test('presets, lux, black lift and display choices round trip in shared links', async ({ page }) => {
+    await page.locator('#preset').selectOption('0.5');
+    await expect(page.locator('#ambientNits')).toHaveValue('0.5');
+    await expect(page.locator('#ambientNits')).toHaveJSProperty('validationMessage', '');
+    await page.locator('#envLux').check();
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('202.72');
+    await page.locator('#reflectivity').fill('0');
+    await expect(page.locator('#copyLink')).toBeDisabled();
+    await page.locator('#roomLux').fill('28.5');
+    await page.locator('#reflectivity').fill('0.715');
+    await page.locator('#codeValue').fill('60');
+    await page.locator('#blackLevelNits').fill('0.005');
+    await page.locator('#advanced summary').click();
+    await page.locator('#showExtendedRangeLuminance').check();
+    await page.locator('#forceExtendedGamma').check();
+    await page.locator('[data-scale="log"]').click();
+    const before = await page.locator('#resultSignalLuminance').textContent();
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.locator('#copyLink').click();
+    const url = await page.locator('#shareUrl').inputValue();
+    expect(url).toContain('code=60');
+    await page.goto('/');
+    await page.goto(url);
+    await expect(page.locator('#envLux')).toBeChecked();
+    await expect(page.locator('#roomLux')).toHaveValue('28.5');
+    await expect(page.locator('#reflectivity')).toHaveValue('0.715');
+    await expect(page.locator('#resultSignalLuminance')).toHaveText(before);
+    await expect(page.locator('#luminanceAt109Row')).toBeVisible();
+    await expect(page.locator('#forceExtendedGamma')).toBeChecked();
+    await expect(page.locator('[data-scale="log"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#preset').selectOption('10');
+    await expect(page.locator('#envNits')).toBeChecked();
+    await expect(page.locator('#ambientNits')).toHaveValue('10');
+});
+
+test('curve probing works by touch, pointer and keyboard without silently editing the signal', async ({ page, isMobile }) => {
+    const chart = page.locator('#curve');
+    const line = chart.locator('path[stroke="#00796d"]');
+    const original = await line.getAttribute('d');
+    await page.locator('[data-scale="log"]').click();
+    await expect(line).not.toHaveAttribute('d', original);
+    if (isMobile) await chart.tap();
+    else await chart.click();
+    await expect(page.locator('#probeSignal')).not.toContainText('code 721');
+    await expect(page.locator('#codeValue')).toHaveValue('721');
+    await chart.press('Home');
+    await expect(chart).toHaveAttribute('aria-valuenow', '4');
+    await chart.press('End');
+    await expect(page.locator('#probeNits')).toHaveText('1810.88 cd/m²');
+    await chart.press('ArrowLeft');
+    await page.locator('#usePoint').click();
+    await expect(page.locator('#codeValue')).toHaveValue('1018');
+});
+
+test('narrow screens retain the entire output and controls', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const value of ['0.1', '-6.8493150684931505', '109.01826484018265']) {
+        await page.locator('#hlgSignalLevel').fill(value);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        expect(await page.locator('.reading').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await expect(page.locator('#copyLink')).toBeEnabled();
+    }
+});

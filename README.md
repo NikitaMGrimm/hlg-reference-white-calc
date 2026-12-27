@@ -15,6 +15,22 @@ Calculates the rendered luminance of a selected achromatic HLG signal for a spec
 
 It does **not** define a universal paper-white value for PQ/HDR10 games, Windows SDR-content brightness, UI sliders, or application-specific tone mappers. Matching one luminance value does not reproduce HLG system-gamma adaptation.
 
+## Using the calculator
+
+| Mode | Inputs | Result |
+| --- | --- | --- |
+| Luminance | Display peak and a percentage or 10-bit code | Rendered luminance in cd/m² |
+| HLG signal | Display peak and target luminance | Continuous signal, nearest code and its actual luminance |
+| Display peak | Signal and target luminance | Matching nominal peaks from 100 to 10,000 cd/m² |
+
+Entering a percentage keeps the continuous value. Entering a whole code uses `(code − 64) / 876`. At zero luminance, several sub-black codes can clip to the same output. The signal solver returns the upper clipping threshold.
+
+The peak solver recalculates system gamma and black lift for each candidate. It brackets roots separately on each side of the gamma changes at 400 and 2,000 cd/m², then refines matches numerically. A target can have multiple solutions or lie in a gap. For example, with 75% HLG, a 5 cd/m² surround and zero black, 342 cd/m² gives peaks near 1,988.50 and 2,012.68 cd/m². Choose a result to inspect its curve. The search requires a positive target and a nonzero signal.
+
+Tap or drag across the EOTF graph to inspect any code. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use this code** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+
+**Copy link** saves the active settings and selected solution in the URL fragment. The link opens on the same host. **Reset** restores the reference conditions. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
+
 ## Inputs
 
 ### Nominal HLG peak luminance (`L_W`)
@@ -74,10 +90,18 @@ BT.2100 specifies the coefficient `a = 0.17883277` to finite precision. With tha
 
 The site has no runtime dependencies and can be served directly by GitHub Pages.
 
-Run syntax checks and the regression suite with:
+Run syntax checks and the numerical and static regression tests with Node.js 24.
 
 ```bash
 npm run check
+```
+
+The browser suite uses Playwright with desktop Chromium and mobile WebKit. It starts a temporary server on the loopback interface using Python 3. CI also installs the browser system libraries on its own runner.
+
+```bash
+npm ci
+npx playwright install --only-shell chromium webkit
+npm run test:browser
 ```
 
 ## Primary references
