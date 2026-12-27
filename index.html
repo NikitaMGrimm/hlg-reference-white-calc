@@ -3,25 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f3f6f7">
+    <meta name="color-scheme" content="light dark">
     <title>HLG Reference White Calculator</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
-    <svg class="logo" viewBox="0 0 42 42" aria-hidden="true">
-        <rect width="42" height="42" rx="11" fill="#143640"/>
-        <path d="M9 10v23h24M9 32c14-1 21-6 24-24" fill="none" stroke="#98ecd2" stroke-width="2.6" stroke-linecap="round"/>
-        <circle cx="27" cy="24" r="3.6" fill="#98ecd2" stroke="#143640" stroke-width="1.5"/>
-    </svg>
-    <h1>HLG calculator</h1>
-    <button type="button" id="reset" aria-label="Reset" title="Reset">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>
-    </button>
-    <button type="button" id="copyLink">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M17 12l2-2a4 4 0 0 0-6-6l-3 3"/></svg>
-        Copy link
-    </button>
+    <h1><b>HLG</b> calculator</h1>
+    <button type="button" id="reset">Reset</button>
+    <button type="button" id="copyLink">Copy link</button>
 </header>
 <div id="shareStatus" role="status"></div>
 <div class="fallback" hidden>
@@ -123,8 +113,14 @@
                     <span>nits</span>
                 </div>
             </div>
+            <div class="row">
+                <label for="gammaMode">Gamma</label>
+                <select id="gammaMode" autocomplete="off">
+                    <option value="extended" selected>Extended</option>
+                    <option value="bt2100">BT.2100</option>
+                </select>
+            </div>
             <label class="option"><input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">Show output at code 1019</label>
-            <label class="option"><input type="checkbox" id="forceExtendedGamma" autocomplete="off">Always use extended gamma</label>
         </div>
     </details>
 
@@ -157,10 +153,10 @@
             <div><dt>Surround factor</dt><dd id="resultSurroundGammaFactor"></dd></div>
             <div><dt>Effective gamma</dt><dd id="resultEffectiveGamma"></dd></div>
         </dl>
-        <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" alt="Standard and extended gamma over display peaks from 100 to 10,000 nits." hidden>
+        <a href="extended_gamma_formula_comparison.svg">Compare gamma curves</a>
     </details>
 </main>
-<footer><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc#readme">Guide &amp; source ↗</a></footer>
+<footer><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc#readme">Guide &amp; source</a></footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

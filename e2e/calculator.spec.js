@@ -13,9 +13,9 @@ test('the default view only asks for peak and room', async ({ page }) => {
     await expect(page.locator('#curve')).toBeHidden();
     await expect(page.locator('#messageArea')).toBeEmpty();
     await page.locator('#peakNits').fill('600');
-    await expect(page.locator('#resultSignalLuminance')).toHaveText('137.95');
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('137.29');
     await page.locator('#preset').selectOption('10');
-    await expect(page.locator('#resultSignalLuminance')).toHaveText('142.06');
+    await expect(page.locator('#resultSignalLuminance')).toHaveText('141.40');
     await page.locator('#preset').selectOption('custom');
     await page.locator('#ambientNits').fill('5.5');
     await expect(page).toHaveURL(/surround=5.5/);
@@ -24,6 +24,33 @@ test('the default view only asks for peak and room', async ({ page }) => {
     await expect(page.locator('#preset')).toHaveValue('custom');
     await page.locator('#preset').selectOption('5');
     await expect(page.locator('#ambientNits')).toBeHidden();
+});
+
+test('new calculations use extended gamma and shared links retain their model', async ({ page }) => {
+    const gamma = page.locator('#gammaMode');
+    const result = page.locator('#resultSignalLuminance');
+    await expect(gamma).toHaveValue('extended');
+    await page.locator('#peakNits').fill('400');
+    await expect(result).toHaveText('99.95');
+    await expect(page).toHaveURL(/extended=1/);
+    await page.reload();
+    await expect(result).toHaveText('99.95');
+    await expect(gamma).toBeHidden();
+
+    await page.goto('/#mode=luminance&peak=400&signal=75&surround=5');
+    await expect(gamma).toHaveValue('bt2100');
+    await expect(result).toHaveText('101.46');
+    await page.locator('#peakNits').fill('2000');
+    await expect(page).toHaveURL(/extended=0/);
+    await page.reload();
+    await expect(result).toHaveText('343.50');
+    await gamma.selectOption('extended');
+    await expect(result).toHaveText('340.42');
+    await gamma.selectOption('bt2100');
+    await page.locator('#reset').click();
+    await expect(gamma).toHaveValue('extended');
+    await expect(gamma).toBeHidden();
+    await expect(page).toHaveURL('/');
 });
 
 test('code entry, signal precision, validation and reset', async ({ page }) => {
@@ -81,6 +108,7 @@ test('the inverse signal distinguishes continuous results and nearest codes', as
 
 test('inverse peak lists both answers and respects discontinuities', async ({ page }) => {
     await page.locator('#advanced summary').click();
+    await page.locator('#gammaMode').selectOption('bt2100');
     await page.locator('#mode').selectOption('peak');
     await expect(page.locator('#resultSignalLuminance')).toHaveText('1000.00');
     await page.locator('#targetNits').fill('342');
@@ -94,10 +122,10 @@ test('inverse peak lists both answers and respects discontinuities', async ({ pa
     await page.locator('#targetNits').fill('100.5');
     await expect(page.locator('#messageArea')).toContainText('No matching peak');
     await expect(page.locator('#mode')).toHaveValue('peak');
-    await page.locator('#forceExtendedGamma').check();
+    await page.locator('#gammaMode').selectOption('extended');
     await expect(page.locator('#messageArea')).not.toContainText('No matching peak');
     await page.locator('#analysis summary').click();
-    await expect(page.locator('#extendedGammaComparisonImage')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Compare gamma curves' })).toBeVisible();
 });
 
 test('presets, lux, black lift and display choices round trip in shared links', async ({ page }) => {
@@ -114,7 +142,6 @@ test('presets, lux, black lift and display choices round trip in shared links', 
     await page.locator('#codeValue').fill('60');
     await page.locator('#blackLevelNits').fill('0.005');
     await page.locator('#showExtendedRangeLuminance').check();
-    await page.locator('#forceExtendedGamma').check();
     await page.locator('#analysis summary').click();
     await page.locator('[data-scale="log"]').click();
     const before = await page.locator('#resultSignalLuminance').textContent();
@@ -129,7 +156,7 @@ test('presets, lux, black lift and display choices round trip in shared links', 
     await expect(page.locator('#reflectivity')).toHaveValue('0.715');
     await expect(page.locator('#resultSignalLuminance')).toHaveText(before);
     await expect(page.locator('#luminanceAt109Row')).toBeVisible();
-    await expect(page.locator('#forceExtendedGamma')).toBeChecked();
+    await expect(page.locator('#gammaMode')).toHaveValue('extended');
     await expect(page.locator('[data-scale="log"]')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#preset').selectOption('10');
     await expect(page.locator('#roomLux')).toBeHidden();
@@ -139,7 +166,7 @@ test('presets, lux, black lift and display choices round trip in shared links', 
 test('curve probing works by touch, pointer and keyboard without silently editing the signal', async ({ page, isMobile }) => {
     await page.locator('#analysis summary').click();
     const chart = page.locator('#curve');
-    const line = chart.locator('path[stroke="#00796d"]');
+    const line = chart.locator('path.eotf');
     const original = await line.getAttribute('d');
     await page.locator('[data-scale="log"]').click();
     await expect(line).not.toHaveAttribute('d', original);
@@ -159,11 +186,18 @@ test('curve probing works by touch, pointer and keyboard without silently editin
 test('narrow screens retain the entire output and controls', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(page.locator('#analysis summary')).toBeInViewport({ ratio: 1 });
+    const peak = page.locator('#peakNits');
+    const top = (await peak.boundingBox()).y;
+    await peak.clear();
+    await expect(page.locator('#messageArea')).not.toBeEmpty();
+    expect((await peak.boundingBox()).y).toBeCloseTo(top);
+    await peak.fill('1000');
     await page.locator('#advanced summary').click();
-    for (const value of ['0.1', '-6.8493150684931505', '109.01826484018265']) {
+    for (const value of ['0.04', '0.1', '-6.8493150684931505', '109.01826484018265']) {
         await page.locator('#hlgSignalLevel').fill(value);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         expect(await page.locator('.reading').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect((await peak.boundingBox()).y).toBeCloseTo(top);
         await expect(page.locator('#copyLink')).toBeEnabled();
     }
 });

@@ -13,7 +13,7 @@ const ambient = byId('ambientNits');
 const lux = byId('roomLux');
 const reflectivity = byId('reflectivity');
 const preset = byId('preset');
-const extended = byId('forceExtendedGamma');
+const gammaMode = byId('gammaMode');
 const showMax = byId('showExtendedRangeLuminance');
 const choices = byId('peakChoices');
 const message = byId('messageArea');
@@ -81,7 +81,6 @@ function syncLayout() {
     byId('signalGroup').hidden = mode === 'signal';
     byId('nitsInput').hidden = preset.value !== 'custom';
     byId('luxInputs').hidden = preset.value !== 'lux';
-    byId('extendedGammaComparisonImage').hidden = !extended.checked;
     byId('luminanceAt109Row').hidden = !showMax.checked;
     for (const button of document.querySelectorAll('[data-scale]')) {
         button.setAttribute('aria-pressed', button.dataset.scale === (logarithmic ? 'log' : 'linear'));
@@ -115,11 +114,12 @@ function calculate() {
         signal = codeEntry ? signalFromCode(read(code)) : read(percent) / 100;
         if (signal === 0 && percent.valueAsNumber !== 0) throw new RangeError('Signal too small to represent.');
     }
+    const extended = gammaMode.value === 'extended';
     const peaks = mode === 'peak'
-        ? solvePeaks(desired, signal, surround, blackNits, extended.checked)
+        ? solvePeaks(desired, signal, surround, blackNits, extended)
         : [read(peak)];
     if (!peaks[peakIndex]) peakIndex = 0;
-    const model = displayModel(peaks[peakIndex], surround, blackNits, extended.checked);
+    const model = displayModel(peaks[peakIndex], surround, blackNits, extended);
     if (mode === 'signal') signal = solveSignal(desired, model);
     return { signal, model, peaks, surround, luminance: model.luminance(signal) };
 }
@@ -141,8 +141,9 @@ function showResult({ signal, model, peaks, surround, luminance }) {
     const reading = mode === 'signal' ? String(signalValue) : formatNumber(mode === 'peak' ? model.peak : luminance, 2);
     byId('resultMainLabel').textContent = mode === 'signal' ? 'HLG signal' : mode === 'peak' ? 'Display peak'
         : signal === 0.75 ? 'Reference white' : 'Luminance at ' + signalValue + '% HLG';
-    byId('resultSignalLuminance').textContent = reading;
-    byId('resultSignalLuminance').parentElement.classList.toggle('long', reading.length > 7);
+    const output = byId('resultSignalLuminance');
+    output.textContent = reading;
+    output.parentElement.style.setProperty('--characters', reading.length);
     byId('resultUnit').textContent = mode === 'signal' ? '%' : 'nits';
     byId('resultContext').textContent = mode === 'signal'
         ? (exactCode ? 'Code ' : 'Nearest code ') + nearest + ' · ' + nearestLuminance : '';
@@ -184,7 +185,7 @@ function stateHash() {
         if (preset.value === 'custom') params.set('custom', '1');
     }
     if (peakIndex) params.set('solution', peakIndex);
-    if (extended.checked) params.set('extended', '1');
+    params.set('extended', gammaMode.value === 'extended' ? '1' : '0');
     if (showMax.checked) params.set('max', '1');
     if (logarithmic) params.set('scale', 'log');
     return '#' + params;
@@ -238,11 +239,13 @@ function restore() {
     }
     const room = [...preset.options].find(option => Number(option.value) === ambient.valueAsNumber);
     preset.value = params.has('lux') ? 'lux' : room && !params.has('custom') ? room.value : 'custom';
-    extended.checked = params.get('extended') === '1';
+    // Older shared calculations omitted the flag for BT.2100.
+    const legacy = params.has('mode') && !params.has('extended');
+    gammaMode.value = legacy || params.get('extended') === '0' ? 'bt2100' : 'extended';
     showMax.checked = params.get('max') === '1';
     logarithmic = params.get('scale') === 'log';
     byId('advanced').open = mode !== 'luminance' || percent.valueAsNumber !== 75 ||
-        black.valueAsNumber !== 0 || extended.checked || showMax.checked;
+        black.valueAsNumber !== 0 || gammaMode.value !== 'extended' || showMax.checked;
     byId('analysis').open = logarithmic;
     peakIndex = Number(params.get('solution')) || 0;
     update(false);
@@ -286,7 +289,7 @@ for (const button of document.querySelectorAll('[data-scale]')) {
         update();
     });
 }
-for (const input of [extended, showMax]) {
+for (const input of [gammaMode, showMax]) {
     input.addEventListener('change', () => update());
 }
 preset.addEventListener('change', () => {

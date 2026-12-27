@@ -48,8 +48,8 @@ export function createCurve(useCode) {
         const py = y(luminance);
         cursor.replaceChildren(
             element('path', { d: 'M' + left + ' ' + py + 'H' + px + 'V' + bottom,
-                fill: 'none', stroke: '#bc5716', 'stroke-dasharray': '4 3' }),
-            element('circle', { cx: px, cy: py, r: 6, fill: '#ce631d', stroke: 'white', 'stroke-width': 2 })
+                fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }),
+            element('circle', { cx: px, cy: py, r: 6, fill: 'var(--ink)', stroke: 'var(--paper)', 'stroke-width': 2 })
         );
         const approximate = Math.abs(signalFromCode(nearestCode(signal)) - signal) > 1e-12;
         signalLabel.textContent = Number((signal * 100).toPrecision(6)) + '% · ' +
@@ -73,12 +73,12 @@ export function createCurve(useCode) {
         if (!ticks.every(Number.isFinite) || !(ticks[1] > 0)) throw new RangeError();
         x = s => left + (s - min) / (max - min) * width;
         y = n => bottom - fraction(n) * (bottom - top);
-        const line = (x1, y1, x2, y2, stroke = '#d8e3e6') =>
-            element('line', { x1, y1, x2, y2, stroke });
+        const line = (x1, y1, x2, y2) =>
+            element('line', { x1, y1, x2, y2, stroke: 'var(--rule)' });
         const label = (x, y, text, anchor) => element('text', { x, y, 'text-anchor': anchor }, text);
         const fragment = document.createDocumentFragment();
         fragment.append(element('rect', {
-            x: x(1), y: top, width: x(max) - x(1), height: bottom - top, fill: '#fef3df'
+            x: x(1), y: top, width: x(max) - x(1), height: bottom - top, fill: 'var(--field)'
         }));
         for (const tick of ticks) {
             const floor = logarithmic && tick === ticks[0] ? '≤' : '';
@@ -88,7 +88,7 @@ export function createCurve(useCode) {
         for (const s of [0, 0.25, 0.5, 0.75, 1]) {
             const grid = line(x(s), top, x(s), bottom);
             if (s === 0.75) {
-                grid.setAttribute('stroke', '#5a9994');
+                grid.setAttribute('stroke', 'var(--edge)');
                 grid.setAttribute('stroke-dasharray', '4 4');
             }
             fragment.append(grid, label(x(s), bottom + 18, s * 100, 'middle'));
@@ -101,8 +101,7 @@ export function createCurve(useCode) {
         const path = samples.map(s => x(s).toFixed(2) + ' ' + y(model.luminance(s)).toFixed(2)).join(' L');
         const curve = 'M' + path;
         fragment.append(
-            element('path', { d: curve + ' V' + bottom + ' H' + left + ' Z', fill: '#008274', opacity: 0.09 }),
-            element('path', { d: curve, stroke: '#00796d', 'stroke-width': 2.6, fill: 'none', 'stroke-linejoin': 'round' }),
+            element('path', { d: curve, class: 'eotf', stroke: 'var(--accent)', 'stroke-width': 2.5, fill: 'none' }),
             cursor
         );
         plot.append(fragment);

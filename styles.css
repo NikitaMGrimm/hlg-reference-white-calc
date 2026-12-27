@@ -1,65 +1,100 @@
 :root {
-    color: #173441;
-    background: #f3f6f7;
-    font: 16px/1.45 system-ui, sans-serif;
+    color-scheme: light dark;
+    --paper: #fcfcfa;
+    --ink: #171818;
+    --muted: #60625f;
+    --rule: #cecfc9;
+    --field: #f0f0ec;
+    --edge: #8e918c;
+    --accent: #153fc4;
+    --error: #b42c11;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
     font-variant-numeric: tabular-nums;
     -webkit-text-size-adjust: 100%;
-    --muted: #58707a;
-    --line: #dfe7e9;
-    --accent: #006c61;
-    --pad: clamp(16px, 5vw, 28px);
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #111212;
+        --ink: #f3f3ef;
+        --muted: #acaeab;
+        --rule: #414342;
+        --field: #212323;
+        --edge: #808381;
+        --accent: #92aeff;
+        --error: #ff917a;
+    }
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { margin: clamp(12px, 6vh, 68px) auto 32px; width: min(510px, calc(100% - 32px)) }
+body {
+    width: min(620px, 100% - 2 * clamp(18px, 6vw, 36px));
+    margin: clamp(24px, 9vh, 108px) auto 32px;
+}
 header, button, .field, .option, summary, .graph-header, .switch, .probe, .probe-actions, dl div {
     display: flex;
     align-items: center;
 }
-header { gap: 9px; margin-bottom: 19px }
-.logo { width: 32px }
-h1 { margin: 0 auto 0 0; font-size: 1.18rem; font-weight: 670; letter-spacing: -.035em }
-button, input, select { font: inherit; color: inherit; min-width: 0 }
+header { position: relative; padding-bottom: 18px; gap: 20px }
+header::after {
+    content: ''; position: absolute; bottom: 0; width: 100%; height: 6px;
+    background: linear-gradient(to right,
+        #1d1d1d 10%, #343434 10% 20%, #4b4b4b 20% 30%, #626262 30% 40%, #797979 40% 50%,
+        #909090 50% 60%, #a7a7a7 60% 70%, #bebebe 70% 80%, #d5d5d5 80% 90%, #ececec 90%);
+}
+@media (prefers-color-scheme: dark) {
+    header::after { transform: scaleX(-1) }
+}
+h1 { margin: 0 auto 0 0; font-size: 1.4rem; font-weight: 400; letter-spacing: -.03em }
+h1 b { letter-spacing: -.055em }
+button, input, select { font: inherit; color: inherit; min-width: 0; border-radius: 0 }
 button, select, summary, .option, input[type=checkbox] { cursor: pointer; touch-action: manipulation }
 button {
-    border: 0; border-radius: 9px; background: transparent; gap: 5px;
-    min-height: 40px; padding: 0 11px; justify-content: center;
-    font-size: .88rem; font-weight: 580;
+    border: 0; background: transparent; padding: 0 12px; min-height: 44px;
+    justify-content: center; font-size: .9375rem;
 }
-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round }
+header button { padding: 0; color: var(--accent) }
+#reset { color: var(--muted) }
 button:disabled { opacity: .46; cursor: default }
-#copyLink { border: 1px solid #d2dfe2; background: white; white-space: nowrap; flex-shrink: 0 }
-#reset { width: 40px; color: var(--muted); padding: 0 }
-:focus-visible { outline: 3px solid #3199d4; outline-offset: 2px }
+a { color: var(--accent); text-underline-offset: .2em }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 #shareStatus:not(:empty) {
-    position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1;
-    background: #143640; color: white; padding: 9px 18px; border-radius: 9px;
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1;
+    background: var(--ink); color: var(--paper); padding: 8px 16px;
 }
-.fallback { margin-bottom: 15px }
+.fallback { margin-top: 16px }
 .fallback input { width: 100%; padding: 8px }
 
-main { border: 1px solid #d7e2e4; border-radius: 20px; background: white; box-shadow: 0 6px 22px #19313b06 }
-.result {
-    border-radius: 19px 19px 0 0; padding: 32px 12px 35px; text-align: center;
-    background: #e0f4ee; color: #19584f; overflow-wrap: anywhere;
+.result { --size: clamp(4rem, 19vw, 7rem); padding: clamp(32px, 7vw, 56px) 0; overflow-wrap: anywhere }
+h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing: -.015em; margin: 0 0 10px }
+.reading {
+    display: flex; align-items: baseline; gap: .16em; min-height: var(--size); line-height: 1;
+    font-size: calc(var(--size) * 7 / max(7, var(--characters, 7)));
 }
-h2 { font-size: .98rem; letter-spacing: -.01em; font-weight: 580; margin: 0 }
-.reading { margin-top: 5px; font-size: 1.25rem; line-height: 1.13 }
-.reading strong { font-size: clamp(3rem, 14vw, 4rem); letter-spacing: -.055em; font-weight: 650; color: #083d3b }
-.reading.long strong { font-size: clamp(1.65rem, 6.7vw, 2.45rem) }
-.result.error { background: #fff1ed; color: #962e20 }
+.reading strong { font-weight: 500; letter-spacing: -.05em; margin-left: -.035em; min-width: 0 }
+#resultUnit { font-size: max(.38em, 1rem); color: var(--muted); letter-spacing: -.035em }
+.result.error, .error h2 { color: var(--error) }
 .result.error .reading, .result.error #luminanceAt109Row { display: none }
-#resultContext:not(:empty), #luminanceAt109Row, #messageArea:not(:empty) { font-size: .88rem; margin-top: 8px }
-#peakChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px }
-#peakChoices button { border: 1px solid #9dcac0 }
-[aria-pressed=true], #usePoint { background: var(--accent); color: white }
+#resultContext:not(:empty), #luminanceAt109Row, #messageArea:not(:empty) { font-size: .9375rem; margin-top: 12px }
+.error #messageArea:not(:empty) { min-height: var(--size); margin: 0 }
+#peakChoices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+#peakChoices button, .switch, #usePoint { border: 1px solid var(--accent) }
+[aria-pressed=true], #usePoint { background: var(--accent); color: var(--paper) }
 
-.fields { display: grid; gap: 14px; padding: 23px var(--pad) }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 60%); align-items: center; gap: 8px }
+.fields { display: grid; gap: 16px; padding-bottom: 32px }
+.row { display: grid; position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 55%); align-items: center; gap: 10px }
 #signalGroup, #luxInputs { display: grid; gap: inherit }
-label, summary { font-size: .94rem; font-weight: 540 }
-select, .field { width: 100%; border: 1px solid #cbd9de; background: #fbfcfd; border-radius: 10px; height: 46px; padding-inline: 12px }
-select { text-overflow: ellipsis }
+label, summary { letter-spacing: -.01em }
+select, .field {
+    width: 100%; height: 48px; background: var(--field);
+    border: 0; border-bottom: 1px solid var(--edge); padding: 0 12px;
+}
+select { appearance: none; text-overflow: ellipsis; padding-right: 30px }
+.row:has(select)::after {
+    content: ''; position: absolute; right: 13px; bottom: 21px; pointer-events: none;
+    border: 5px solid transparent; border-top: 6px solid; border-bottom: 0;
+}
 .field input {
     width: 100%; height: 100%; background: transparent; border: 0; outline: none;
     padding: 0; appearance: textfield; font-variant-numeric: tabular-nums;
@@ -69,57 +104,55 @@ input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance:
 .field[data-compact]:not(:focus-within) { position: relative }
 .field[data-compact]:not(:focus-within) input { opacity: 0 }
 .field[data-compact]:not(:focus-within)::before { position: absolute; content: attr(data-compact); pointer-events: none }
-.field:has([aria-invalid=true]) { border-color: #b83c29; background: #fff7f4 }
-.field span, .graph-header, .axis-title, footer { font-size: .85rem; color: var(--muted) }
+.field:has([aria-invalid=true]) { border-bottom-color: var(--error); color: var(--error) }
+.field span, .graph-header, .axis-title, footer { font-size: .9rem; color: var(--muted) }
 .field span { flex-shrink: 0; margin-left: 6px; pointer-events: none }
-details { border-top: 1px solid var(--line); padding-inline: var(--pad) }
-details[open] { padding-bottom: 20px }
-summary { justify-content: space-between; min-height: 56px; padding: 10px var(--pad); margin-inline: calc(-1 * var(--pad)); list-style: none }
+details { border-top: 1px solid var(--rule) }
+details:last-child { border-bottom: 1px solid var(--rule) }
+details[open] { padding-bottom: 22px }
+summary { justify-content: space-between; min-height: 58px; list-style: none }
 summary::-webkit-details-marker { display: none }
-summary::after {
-    content: ''; width: 7px; height: 7px; margin-right: 5px;
-    border: solid var(--muted); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg);
-}
-details[open] summary::after { transform: rotate(225deg) }
-details .fields { padding: 2px 0 0 }
-.option { gap: 9px; min-height: 36px; font-weight: 450 }
+summary::after { content: '+'; font-size: 1.4rem; font-weight: 400; line-height: 1 }
+details[open] summary::after { content: '−' }
+details .fields { padding: 8px 0 0 }
+.option { gap: 10px; min-height: 44px }
 .option input { accent-color: var(--accent); margin: 0; width: 18px; height: 18px }
-.option + .option { margin-top: -8px }
 
-.graph-header, .probe, dl div { justify-content: space-between; gap: 6px }
-.switch { padding: 3px; border-radius: 9px; background: #eff3f4 }
-.switch button { min-height: 34px; font-size: .82rem; border-radius: 7px }
-#curve { height: clamp(210px, 55vw, 260px); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+.graph-header, .probe, dl div { justify-content: space-between; gap: 8px }
+.switch button { min-height: 40px; font-size: .88rem }
+#curve { height: clamp(210px, 55vw, 290px); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none }
 #plot { display: block; width: 100%; height: 100%; overflow: visible }
 #plot text { font-size: 11px; fill: var(--muted) }
-.axis-title, footer { text-align: center }
-.probe { padding: 12px; margin-top: 12px; border-radius: 9px; background: #f0f5f6; flex-wrap: wrap; font-size: .88rem; overflow-wrap: anywhere }
+.axis-title { text-align: center }
+.probe { padding: 12px; margin-top: 14px; background: var(--field); flex-wrap: wrap; font-size: .9375rem; overflow-wrap: anywhere }
 .probe-actions { gap: 6px; margin-top: 10px }
-dl { margin: 18px 0 0; font-size: .88rem }
-dl div { padding: 8px 0; border-top: 1px solid var(--line) }
+dl { margin: 18px 0; font-size: .9375rem }
+dl div { padding: 8px 0; border-top: 1px solid var(--rule) }
 dt { color: var(--muted) }
-dd { text-align: right; overflow-wrap: anywhere; margin: 0; font-weight: 570 }
-#extendedGammaComparisonImage { width: 100%; margin-top: 12px }
-footer { margin-top: 18px }
-a { color: inherit; text-decoration: none }
+dd { text-align: right; overflow-wrap: anywhere; margin: 0; font-weight: 600 }
+footer { margin-top: 22px }
+footer a { color: inherit; text-decoration-color: var(--edge) }
 @media (hover: hover) {
-    button:enabled:hover, select:hover { box-shadow: inset 0 0 0 1px #77a6a4 }
+    header button:enabled:hover, a:hover { text-decoration: underline; text-underline-offset: .2em }
     summary:hover, a:hover { color: var(--accent) }
+    .field:hover, select:hover { border-bottom-color: var(--accent) }
+    main button:enabled:hover { outline: 1px solid var(--accent) }
 }
-@media (max-width: 540px) {
-    body { margin-top: 16px }
-    header { gap: 5px; margin-bottom: 12px }
-    h1 { font-size: 1.08rem }
-    .logo { width: 28px; margin-right: 3px }
-    .result { padding-block: 27px 30px }
+@media (min-width: 560px) {
+    main > .fields { display: flex; flex-wrap: wrap; gap: 22px }
+    main > .fields .row { flex: 1 1 45%; grid-template-columns: minmax(0, 1fr) }
+    #luxInputs { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
-@media (max-width: 380px) {
-    body { width: calc(100% - 20px) }
-    h1 { font-size: 1rem }
-    #copyLink { padding-inline: 8px; font-size: .82rem }
-    #copyLink svg { display: none }
-    .logo { display: none }
+@media (max-width: 559px) {
+    body { margin-top: 20px }
+    header { gap: 16px }
+    h1 { font-size: 1.25rem }
+}
+@media (max-width: 370px) {
+    body { width: calc(100% - 32px) }
+    h1 { font-size: 1.1rem }
+    header button { font-size: .875rem }
     .row { grid-template-columns: minmax(0, 1fr) minmax(0, 59%) }
-    label { font-size: .86rem }
-    .field, select { padding-inline: 8px }
+    .field, select { padding-left: 8px }
+    label { font-size: .9375rem }
 }

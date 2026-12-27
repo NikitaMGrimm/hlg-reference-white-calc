@@ -86,7 +86,8 @@ test('the initial page settings reproduce EBU reference white', () => {
     const signal = numberInput('hlgSignalLevel').valueAsNumber;
     const black = numberInput('blackLevelNits').valueAsNumber;
     assert.deepEqual([peak, surround, signal, black], [1000, 5, 75, 0]);
-    const { effectiveGamma } = calculateSystemGamma(peak, surround);
+    assert.match(html, /<option value="extended" selected>Extended<\/option>/);
+    const { effectiveGamma } = calculateSystemGamma(peak, surround, true);
     assert.equal(formatNumber(calculateSignalLuminance(signal / 100, peak, effectiveGamma), 2), '203.15');
     assert.doesNotMatch(html, /QD-OLED|approximateQDOLEDBlack/);
     assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
@@ -133,7 +134,7 @@ test('the gamma comparison uses the generated accessible SVG, not a stale raster
     const chartPath = path.join(projectRoot, 'extended_gamma_formula_comparison.svg');
     const chart = fs.readFileSync(chartPath, 'utf8');
 
-    assert.match(html, /src="extended_gamma_formula_comparison\.svg"/);
+    assert.match(html, /href="extended_gamma_formula_comparison\.svg"/);
     assert.doesNotMatch(html, /extended_gamma_formula_comparison(?:_v2)?\.png/);
     assert.match(chart, /role="img" aria-labelledby="chart-title chart-description"/);
     assert.match(chart, /logarithmic scale/);

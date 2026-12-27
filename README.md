@@ -2,12 +2,7 @@
 
 A static web calculator for the rendered luminance of an achromatic Hybrid Log-Gamma (HLG) signal under the ITU reference display model.
 
-The calculator applies:
-
-- the HLG inverse OETF and reference EOTF from **ITU-R BT.2100-3**;
-- peak-luminance system-gamma adaptation from **ITU-R BT.2100-3** and the multiplicative surround factor prescribed by **EBU R 167 Annex 3**, based on the alternative model in **ITU-R BT.2390-12**;
-- the nominal 75% HLG HDR Reference White level described by **ITU-R BT.2408-9**;
-- the 10-bit narrow-range total video signal limits used by **EBU R 167** and **EBU R 103**.
+The calculator uses the HLG inverse OETF and reference EOTF from **ITU-R BT.2100-3**, the 75% HDR Reference White level from **ITU-R BT.2408-9** and the 10-bit narrow-range video limits from **EBU R 167** and **EBU R 103**.
 
 ## Scope
 
@@ -19,7 +14,7 @@ It does **not** define a universal paper-white value for PQ/HDR10 games, Windows
 
 Set **Display peak** and **Room** to calculate reference white at 75% HLG. One nit equals one cd/m². Choose **Custom nits** or **From lux** in the room menu to enter your own measurements.
 
-Open **Advanced** to change the calculation, signal or black level. Tap a value marked ≈ to edit it at full precision.
+Open **Advanced** to change the calculation, signal, black level or gamma model. Tap a value marked ≈ to edit it at full precision.
 
 | Mode | Inputs | Result |
 | --- | --- | --- |
@@ -29,11 +24,19 @@ Open **Advanced** to change the calculation, signal or black level. Tap a value 
 
 Entering a percentage keeps the continuous value. Entering a whole code uses `(code − 64) / 876`. At zero luminance, several sub-black codes can clip to the same output. The signal solver returns the upper clipping threshold.
 
-The peak solver recalculates system gamma and black lift for each candidate. It brackets roots separately on each side of the gamma changes at 400 and 2,000 cd/m², then refines matches numerically. A target can have multiple solutions or lie in a gap. For example, with 75% HLG, a 5 cd/m² surround and zero black, 342 cd/m² gives peaks near 1,988.50 and 2,012.68 cd/m². Choose a result to inspect its curve. The search requires a positive target and a nonzero signal.
+The peak solver recalculates gamma and black lift for each candidate. The search requires a positive target and a nonzero signal. If several peaks match, choose one to inspect its curve.
 
 Open **Curve & details** and tap or drag across the EOTF graph to inspect any code. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use code** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
 
-**Copy link** saves the active settings and selected solution in the URL fragment. The link opens on the same host. **Reset** restores the reference conditions. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
+**Copy link** saves the settings, gamma model and selected solution in the URL fragment. Earlier links retain their original gamma model. **Reset** restores the defaults. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
+
+## Gamma
+
+The site defaults to **Extended**. It uses the [BT.2390-12 §6.2 extended formula](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2390-12-2025-PDF-E.pdf#page=30) at every peak so that reference white changes continuously as you adjust the display peak.
+
+For reference monitor checks, select **Advanced → Gamma → BT.2100**. [BT.2100-3 Table 5, Note 5f](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.2100-3-202502-I!!PDF-E.pdf#page=9) uses the logarithmic formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Both modes apply the [EBU R 167 Annex 3](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=9) surround factor. At the 1,000 cd/m² reference peak both give the same result.
+
+The BT.2100 formula changes can leave gaps or produce two matching peaks. For example, with 75% HLG, a 5 cd/m² surround and zero black, a 342 cd/m² target gives peaks near 1,988.50 and 2,012.68 cd/m² in BT.2100 mode. The solver searches each interval independently.
 
 ## Inputs
 
