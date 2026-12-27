@@ -3,15 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { calculateBaseSystemGamma } from '../hlg.js';
+import { gammaAxes } from '../curve.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputPath = path.join(root, 'extended_gamma_formula_comparison.svg');
 
-const left = 46;
-const right = 374;
-const x = peak => left + (Math.log10(peak) - 2) / 2 * (right - left);
+const { left, right, x, deltaY } = gammaAxes;
 const y = gamma => 188 - (gamma - 0.8) * 144;
-const deltaY = delta => 318 - delta / 0.012 * 78;
 const format = value => Number(value.toFixed(4));
 
 function pathData(from, to, ordinate) {
@@ -47,16 +45,17 @@ export function buildSvg() {
     ).join('\n  ');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="930" viewBox="0 0 400 372" role="img" aria-labelledby="chart-title chart-description">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 372" role="img" aria-labelledby="chart-title chart-description">
   <title id="chart-title">HLG base gamma and the difference between Extended and BT.2100</title>
   <desc id="chart-description">Both plots use a logarithmic scale for display peak from 100 to 10,000 nits. The curves almost coincide. The lower plot magnifies the difference, Extended minus BT.2100, which is zero outside 400 to 2,000 nits. Filled endpoints show the difference at the limits. Open endpoints show the values just outside them.</desc>
   <style>
+    :root { color-scheme: light dark; background: var(--paper) }
     :root { --ink: #171818; --muted: #565957; --paper: #fcfcfa; --grid: #cecfc9; --blue: #153fc4; --amber: #b94a05 }
     @media (prefers-color-scheme: dark) {
       :root { --ink: #f3f3ef; --muted: #bfc2bd; --paper: #111212; --grid: #414342; --blue: #92aeff; --amber: #ffaf73 }
     }
-    text { fill: var(--muted); font: 14px "Helvetica Neue", Arial, sans-serif }
-    .heading { fill: var(--ink); font-size: 15px; font-weight: bold }
+    text { fill: var(--muted); font: 14px "Helvetica Neue", Helvetica, Arial, sans-serif }
+    .heading { fill: var(--ink); font-size: 15px; font-weight: 600 }
     path { fill: none; stroke-width: 2.4 }
     .grid { stroke: var(--grid); stroke-width: 1 }
     .extended { stroke: var(--blue) }

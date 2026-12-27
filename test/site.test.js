@@ -9,7 +9,7 @@ import {
     calculateSignalLuminance,
     calculateSystemGamma
 } from '../hlg.js';
-import { formatNumber, numberBounds, parseMeasurement, steppedValue } from '../numbers.js';
+import { compactNumber, formatNumber, numberBounds, parseMeasurement, steppedValue } from '../numbers.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
@@ -128,6 +128,15 @@ test('near-black readings retain detail alongside ordinary two-decimal results',
     assert.equal(formatNumber(calculateSignalLuminance(0.015, 1000, 1.2), 2), '0.0112221');
     assert.equal(formatNumber(calculateSignalLuminance(0.016, 1000, 1.2), 2), '0.0131021');
     assert.equal(formatNumber(1810.881648, 2), '1810.88');
+});
+
+test('compact readouts remove trailing zeros and preserve small nonzero values', () => {
+    assert.equal(compactNumber(75), '75');
+    assert.equal(compactNumber(62.962032), '62.96');
+    assert.equal(compactNumber(0.0036074235, 4), '0.0036');
+    assert.equal(compactNumber(0.0000001234), '1.23e-7');
+    assert.equal(compactNumber(-0.0000001234), '-1.23e-7');
+    assert.equal(compactNumber(-0), '0');
 });
 
 test('the gamma comparison uses the generated accessible SVG, not a stale raster chart', () => {

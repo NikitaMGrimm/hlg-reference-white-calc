@@ -1,6 +1,7 @@
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
     scrollbar-gutter: stable both-edges;
+    scroll-padding-top: 64px;
     --paper: #fcfcfa;
     --ink: #171818;
     --muted: #60625f;
@@ -15,17 +16,16 @@
     font-variant-numeric: tabular-nums;
     -webkit-text-size-adjust: 100%;
 }
-@media (prefers-color-scheme: dark) {
-    :root {
-        --paper: #111212;
-        --ink: #f3f3ef;
-        --muted: #acaeab;
-        --rule: #414342;
-        --field: #212323;
-        --edge: #808381;
-        --accent: #92aeff;
-        --error: #ff917a;
-    }
+:root[data-dark] {
+    color-scheme: dark;
+    --paper: #111212;
+    --ink: #f3f3ef;
+    --muted: #b6b9b6;
+    --rule: #484b4a;
+    --field: #292b2b;
+    --edge: #858986;
+    --accent: #92aeff;
+    --error: #ff917a;
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -37,15 +37,12 @@ header, button, .field, .option, summary, .graph-header, .switch, .probe, .probe
     display: flex;
     align-items: center;
 }
-header { position: relative; padding-bottom: 18px; gap: 20px }
+header { position: relative; padding-bottom: 18px; gap: 12px }
 header::after {
     content: ''; position: absolute; bottom: 0; width: 100%; height: 6px;
     background: linear-gradient(to right,
         #1d1d1d 10%, #343434 10% 20%, #4b4b4b 20% 30%, #626262 30% 40%, #797979 40% 50%,
         #909090 50% 60%, #a7a7a7 60% 70%, #bebebe 70% 80%, #d5d5d5 80% 90%, #ececec 90%);
-}
-@media (prefers-color-scheme: dark) {
-    header::after { transform: scaleX(-1) }
 }
 h1 { margin: 0 auto 0 0; font-size: 1.4rem; font-weight: 400; letter-spacing: -.03em }
 h1 b { letter-spacing: -.055em }
@@ -55,8 +52,9 @@ button {
     border: 0; background: transparent; padding: 0 12px; min-height: 44px;
     justify-content: center; font-size: .9375rem;
 }
-header button { padding: 0; color: var(--accent) }
-#reset { color: var(--muted) }
+header button { padding: 0 6px; min-width: 44px; color: var(--accent) }
+header button:last-child { margin-right: -6px }
+#reset:not(.changed) { color: var(--muted) }
 button:disabled { opacity: .46; cursor: default }
 a { color: var(--accent); text-underline-offset: .2em }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
@@ -69,8 +67,18 @@ a { color: var(--accent); text-underline-offset: .2em }
 .fallback input { width: 100%; padding: 10px; margin-block: 12px; border: 1px solid var(--rule) }
 .fallback button { margin-left: auto; color: var(--accent) }
 
-main { container-type: inline-size }
-.result { --size: clamp(4.5rem, 19vw, 6.5rem); padding: clamp(16px, 4vw, 32px) 0 clamp(28px, 7vw, 44px); overflow-wrap: anywhere }
+.setup, .plots { container-type: inline-size }
+#compactResult {
+    position: sticky; top: 0; z-index: 1;
+    height: 48px; margin-bottom: -48px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--paper); font-size: .9rem;
+    box-shadow: 0 5px 8px -6px var(--edge);
+}
+#compactResult span { color: var(--muted); line-height: 1.15 }
+#compactResult strong { white-space: nowrap; font-size: 1.0625rem }
+#compactResult:has(strong:empty) span { color: var(--error); font-size: .8125rem }
+.result { --size: clamp(4.5rem, 19vw, 6.5rem); padding: clamp(16px, 4vw, 32px) 0 12px; overflow-wrap: anywhere }
 .result-header { position: relative; justify-content: space-between; gap: 6px; min-height: 44px; margin-bottom: 4px }
 h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing: -.015em; margin: 0 }
 #peakChoices { width: auto; max-width: 60%; padding: 0 20px 0 4px; height: 44px; border: none; background: transparent; color: var(--accent) }
@@ -89,7 +97,10 @@ h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing
 .result.error, .error h2 { color: var(--error) }
 .result.error .reading { display: none }
 .error #messageArea { min-height: var(--size); font-size: .9375rem; line-height: 1.2 }
-.switch, #usePoint { border: 1px solid var(--accent) }
+#resultContext { min-height: 1.5rem; font-size: .9375rem; color: var(--muted) }
+.switch { gap: 2px }
+.switch button { min-width: 52px; min-height: 44px; font-size: .9rem; color: var(--muted); border-bottom: 2px solid var(--rule) }
+.switch button[aria-pressed=true] { color: var(--accent); background: transparent; border-color: currentColor }
 [aria-pressed=true], #usePoint { background: var(--accent); color: var(--paper) }
 
 .fields { display: grid; gap: 14px; padding-bottom: 28px }
@@ -101,7 +112,7 @@ select, .number {
     border: 0; border-bottom: 1px solid var(--edge);
 }
 select { appearance: none; text-overflow: ellipsis; padding: 0 30px 0 12px }
-.row:has(select)::after {
+.row:has(select)::after, .theme::after {
     content: ''; position: absolute; right: 13px; bottom: 21px; pointer-events: none;
     border: 5px solid transparent; border-top: 6px solid; border-bottom: 0;
 }
@@ -129,38 +140,43 @@ input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance:
 .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
 .shortcuts button { padding: 0; font-size: .875rem }
 .shortcuts button[aria-pressed=false] { background: var(--field) }
-#codeInfo { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#codeInfo { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 4px }
 #codeHelp { margin: 0; font-size: .875rem }
-#applyNearest { color: var(--accent); padding-inline: 0; flex-shrink: 0 }
+#applyNearest { color: var(--accent); padding-inline: 8px; margin-right: -8px; flex-shrink: 0 }
 details { border-top: 1px solid var(--rule) }
-details:last-child { border-bottom: 1px solid var(--rule) }
+.plots details:last-child { border-bottom: 1px solid var(--rule) }
 details[open] { padding-bottom: 22px }
 summary { justify-content: space-between; gap: 12px; min-height: 54px; list-style: none }
 summary::-webkit-details-marker { display: none }
 summary::after { content: '+'; font-size: 1.4rem; font-weight: 400; line-height: 1 }
 details[open] summary::after { content: '−' }
-#optionSummary { margin-left: auto; text-align: right; overflow-wrap: anywhere; font-weight: 400 }
+#advanced summary { white-space: nowrap }
+#optionSummary { margin-left: auto; text-align: right; white-space: normal; overflow-wrap: anywhere; font-weight: 400 }
 details[open] summary { font-weight: 600 }
 details .fields { padding: 8px 0 0 }
 .option { gap: 10px; min-height: 44px; width: fit-content }
-.option input { accent-color: var(--accent); margin: 0; width: 18px; height: 18px }
+.option input { appearance: none; margin: 0; width: 18px; height: 18px; border: 1px solid var(--edge); display: grid; place-content: center }
+.option input:checked { background: var(--accent); color: var(--paper); border-color: var(--accent) }
+.option input:checked::before { content: ''; width: 5px; height: 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg) }
 
 .graph-header, .probe, dl div { justify-content: space-between; gap: 8px }
-.switch button { min-height: 40px; font-size: .88rem }
-#curve { height: clamp(210px, 55vw, 290px); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+#curve { height: clamp(230px, 60cqi, 290px); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none }
 #plot { display: block; width: 100%; height: 100%; overflow: visible }
-#plot text { font-size: 11px; fill: var(--muted) }
-.axis-title { text-align: center }
+#plot text { font-size: 12px; fill: var(--muted) }
+.axis-title { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; padding-left: 48px; font-size: .85rem }
+.headroom { display: flex; gap: 6px; align-items: center }
+.headroom::before { content: ''; width: 12px; height: 12px; border: 1px solid var(--rule); background: var(--field) }
 .probe { padding: 12px; margin-top: 14px; background: var(--field); flex-wrap: wrap; font-size: .9375rem; overflow-wrap: anywhere }
 #graphHelp, .probe-actions { display: flex; min-height: 46px; gap: 6px; align-items: center; margin: 8px 0 0 }
 #graphHelp { font-size: .875rem }
 #analysis:has(.probe-actions:not([hidden])) #graphHelp { display: none }
-dl { margin: 18px 0; font-size: .9375rem }
+dl { margin: 0; font-size: .9375rem }
 dl div { padding: 8px 0; border-top: 1px solid var(--rule) }
 dt { color: var(--muted) }
-dd { text-align: right; overflow-wrap: anywhere; margin: 0; font-weight: 600 }
+dd { text-align: right; overflow-wrap: anywhere; margin: 0 }
+#resultEffectiveGamma { font-weight: 600 }
 h3 { font-size: 1rem; margin: 18px 0 0 }
-h3:first-of-type { margin-top: 0 }
+.guide-layout > :first-child h3 { margin-top: 0 }
 p { color: var(--muted); font-size: .9375rem; line-height: 1.5; margin: 6px 0 0 }
 #comparisonContext { margin: 0 0 12px; color: var(--ink) }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; text-align: right }
@@ -169,10 +185,35 @@ th { font-weight: normal }
 thead { color: var(--muted) }
 th:first-child { padding-left: 0; text-align: left }
 td { font-weight: 600 }
-#comparison a, #comparison img { display: block; width: 100%; height: auto }
-#comparison a { margin-block: 18px }
-footer { margin-top: 22px }
+#comparison a { display: block; max-width: 450px; margin: 12px auto 0; text-decoration: none; cursor: zoom-in }
+.chart-caption { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: .9rem }
+.peak-key { color: var(--muted) }
+.peak-key:not(:empty)::before { content: ''; display: inline-block; height: 1em; margin-right: 6px; border-left: 2px dashed var(--ink); vertical-align: -.1em }
+.gamma-plot { display: block; position: relative }
+.gamma-plot img { display: block; width: 100%; height: auto }
+.gamma-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4 }
+.gamma-plot circle { fill: var(--accent); stroke: var(--paper); stroke-dasharray: none }
+#enlarged {
+    width: min(96vw, (100dvh - 76px) / .93); height: 100dvh; max-width: none; max-height: none;
+    border: 0; padding: 10px 0; color: var(--ink); background: var(--paper);
+}
+#enlarged[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) }
+#enlarged:focus { outline: none }
+#enlarged .chart-caption { font-size: clamp(.875rem, 1.5vw, 1.125rem) }
+#enlarged .peak-key { margin-right: auto }
+#zoomFrame { display: flex; overflow: auto; overscroll-behavior: contain }
+#zoomFrame:focus-visible { outline-offset: -2px }
+#zoomFrame .gamma-plot { margin: auto; width: 100%; flex: none }
+#zoomFrame.zoomed .gamma-plot { width: 160% }
+#zoom { min-width: 5.25em }
+#enlarged::backdrop { background: var(--paper) }
+#enlarged button { font: inherit; padding-inline: 8px; color: var(--accent); outline-offset: -2px }
+html:has(#enlarged[open]) { overflow: hidden }
+footer { display: flex; align-items: center; justify-content: space-between; margin-top: 12px }
 footer a { color: inherit; text-decoration-color: var(--edge) }
+.theme { position: relative }
+.theme select { width: auto; height: 44px; border: none; padding: 0 18px 0 4px; background: transparent }
+.theme::after { right: 0; bottom: 19px }
 @media (hover: hover) {
     header button:enabled:hover, a:hover { text-decoration: underline; text-underline-offset: .2em }
     summary:hover, a:hover { color: var(--accent) }
@@ -180,15 +221,42 @@ footer a { color: inherit; text-decoration-color: var(--edge) }
     main button:enabled:hover { outline: 1px solid var(--accent) }
 }
 @container (width >= 490px) {
-    main > .fields { display: flex; flex-wrap: wrap; gap: 22px }
-    main > .fields .row { flex: 1 1 45%; grid-template-columns: minmax(0, 1fr) }
+    #primaryFields { display: flex; flex-wrap: wrap; gap: 22px }
+    #primaryFields .row { flex: 1 1 45%; grid-template-columns: minmax(0, 1fr) }
     #luxInputs { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) }
-    #optionFields .row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px }
-    .shortcuts { margin-left: calc(50% + 11px) }
+    .shortcuts, .option, #codeInfo { margin-left: calc(32% + 10px) }
+}
+@media (min-width: 960px) {
+    body { width: min(1040px, 100% - 96px); margin-top: clamp(24px, 5svh, 64px) }
+    header { padding-bottom: 22px }
+    main { margin-top: 24px }
+    main, main:has(#analysis[open]) :is(#metrics dl, .compare-layout, .guide-layout) {
+        display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); column-gap: clamp(48px, 6vw, 88px);
+    }
+    /* With the curve visible, let the reference sections span both columns. */
+    main:has(#analysis[open]) .plots { display: contents }
+    .plots > details:not(#analysis) { grid-column: 1/-1 }
+    #metrics dl { grid-auto-flow: column; grid-template-rows: repeat(6, auto) }
+    #metrics dl:has(#codeOutput[hidden]) { grid-template-rows: repeat(5, auto) }
+    #comparison a { margin: 0 auto; width: 100% }
+    #comparison .chart-caption { min-height: 36px }
+    #comparison p { margin-bottom: 16px }
+    #guide .guide-layout { row-gap: 20px }
+    main:has(#analysis[open]) #guide h3 { margin-top: 0 }
+    .result { padding: 0 0 20px }
+    #advanced:not([open]) { border-bottom: 1px solid var(--rule) }
+    #analysis { border-top: 0 }
+    #analysis > summary { min-height: 44px; margin-right: 148px; justify-content: flex-start }
+    #analysis[open] { position: relative; align-self: start; padding-bottom: 12px }
+    #analysis .switch { position: absolute; right: 0; top: 0 }
+    .graph-header { margin-top: 8px }
+    #plot text { font-size: 13px }
+    #curve { height: clamp(225px, 32svh, 320px) }
+    main:not(:has(#analysis[open])) + footer { border-top: 1px solid var(--rule); margin-top: 32px; padding-top: 8px }
 }
 @media (max-width: 559px) {
     body { margin-top: 20px }
-    header { gap: 16px }
+    header { gap: 8px }
     h1 { font-size: 1.25rem }
 }
 @media (max-width: 370px) {
@@ -198,7 +266,9 @@ footer a { color: inherit; text-decoration-color: var(--edge) }
     label { font-size: .9375rem }
 }
 @container (width < 330px) {
-    .result { padding: 10px 0 20px }
+    .result { padding: 10px 0 6px }
+    #advanced summary { gap: 6px }
+    #optionSummary { font-size: .8125rem }
     .fields { gap: 12px; padding-bottom: 20px }
     .row { grid-template-columns: minmax(0, 1fr); gap: 4px }
     details .fields { padding-top: 4px }

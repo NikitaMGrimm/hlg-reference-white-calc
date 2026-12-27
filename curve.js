@@ -1,5 +1,12 @@
 import { matchesCode, nearestCode, signalFromCode } from './calculator.js';
-import { formatNumber } from './numbers.js';
+import { compactNumber, formatNumber } from './numbers.js';
+
+// Shared by the generated chart and its live peak marker (400 × 372 viewBox).
+export const gammaAxes = {
+    left: 46, right: 374,
+    x: peak => 46 + 164 * (Math.log10(peak) - 2),
+    deltaY: delta => 318 - delta / 0.012 * 78
+};
 
 function element(name, attributes, content) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -15,7 +22,7 @@ function axis(limit, logarithmic) {
     if (logarithmic) {
         const top = Math.ceil(Math.log10(limit));
         // Log zero is undefined. Label the bottom tick as a floor.
-        const ticks = Array.from({ length: 5 }, (_, i) => 10 ** (top - 8 + i * 2));
+        const ticks = Array.from({ length: 9 }, (_, i) => 10 ** (top - 8 + i));
         return { ticks, fraction: n => Math.max(0, 1 + (Math.log10(n) - top) / 8) };
     }
     const magnitude = 10 ** Math.floor(Math.log10(limit / 4));
@@ -24,8 +31,8 @@ function axis(limit, logarithmic) {
 }
 
 function tickLabel(n) {
-    if (n > 0 && (n < 0.001 || n >= 1e5)) return n.toExponential(0).replace('+', '');
-    return String(Number(n.toPrecision(4)));
+    if (n > 0 && (n < 0.0001 || n >= 1e5)) return Number(n.toPrecision(3)).toExponential().replace('+', '');
+    return n >= 1000 ? n.toLocaleString('en-US') : String(Number(n.toPrecision(4)));
 }
 
 export function createCurve(useCode) {
@@ -37,6 +44,7 @@ export function createCurve(useCode) {
     const cursor = element('g', {});
     let data;
     let selectedCode = null;
+    const top = 17;
     let left, width, bottom, x, y;
 
     function select(code) {
@@ -47,12 +55,12 @@ export function createCurve(useCode) {
         const px = x(signal);
         const py = y(luminance);
         cursor.replaceChildren(
-            element('path', { d: 'M' + left + ' ' + py + 'H' + px + 'V' + bottom,
+            element('path', { d: 'M' + left + ' ' + py + 'H' + px + 'M' + px + ' ' + top + 'V' + bottom,
                 fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }),
             element('circle', { cx: px, cy: py, r: 6, fill: 'var(--ink)', stroke: 'var(--paper)', 'stroke-width': 2 })
         );
         const nearest = nearestCode(signal);
-        signalLabel.textContent = Number((signal * 100).toPrecision(6)) + '% HLG';
+        signalLabel.textContent = compactNumber(signal * 100) + '% HLG';
         if (data.showCodes) {
             signalLabel.textContent += (matchesCode(signal, nearest) ? ' · code ' : ' · nearest code ') + nearest;
         }
@@ -66,10 +74,9 @@ export function createCurve(useCode) {
         plot.replaceChildren();
         const available = container.clientWidth;
         if (!available || !data || !container.closest('details').open) return;
-        left = 44;
+        left = 50;
         width = available - left - 11;
-        bottom = container.clientHeight - 24;
-        const top = 14;
+        bottom = container.clientHeight - 26;
         const { model, logarithmic } = data;
         const { ticks, fraction } = axis(model.luminance(max), logarithmic);
         if (!ticks.every(Number.isFinite) || !(ticks[1] > 0)) throw new RangeError();
@@ -88,12 +95,7 @@ export function createCurve(useCode) {
                 label(left - 6, y(tick) + 4, floor + tickLabel(tick), 'end'));
         }
         for (const s of [0, 0.25, 0.5, 0.75, 1]) {
-            const grid = line(x(s), top, x(s), bottom);
-            if (s === 0.75) {
-                grid.setAttribute('stroke', 'var(--edge)');
-                grid.setAttribute('stroke-dasharray', '4 4');
-            }
-            fragment.append(grid, label(x(s), bottom + 18, s * 100, 'middle'));
+            fragment.append(line(x(s), top, x(s), bottom), label(x(s), bottom + 20, s * 100, 'middle'));
         }
 
         // Include every 10-bit code and the exact continuous input in the plot.

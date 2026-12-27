@@ -14,7 +14,7 @@ It does **not** define a universal paper-white value for PQ/HDR10 games, Windows
 
 Set **Display peak** and **Room** to calculate reference white at 75% HLG. One nit equals one cd/m². Choose **Custom nits** or **From lux** in the room menu to enter your own measurements.
 
-Open **Options** to change the calculation, signal, black level or gamma model. The signal presets include reference white (75%) and the highest video level (≈109%). Use the − and + buttons beside a number for fine adjustments. Tap a value marked ≈ to edit it at full precision. **Input guide** explains what to measure.
+Open **Mode & options** to change the calculation, signal, black level or gamma model. The signal presets include reference white (75%) and the highest video level (≈109%). Use the − and + buttons beside a number for fine adjustments. Tap a value marked ≈ to edit it at full precision. **Input guide** explains what to measure.
 
 | Mode | Inputs | Result |
 | --- | --- | --- |
@@ -28,17 +28,21 @@ At zero luminance, several sub-black codes can clip to the same output. The sign
 
 The peak solver recalculates gamma and black lift for each candidate. The search requires a positive target and a nonzero signal. If several peaks match, choose one to inspect its curve.
 
-Open **Signal curve & details** and tap or drag across the graph to preview a signal. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use signal** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+**Signal curve** opens beside the calculator on wide screens. On a phone, tap the heading to open it. Tap or drag across the graph to preview a signal. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use signal** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+
+**Calculation details** shows the signal with extra precision, together with the black lift, gamma values and output at the maximum video code.
 
 **Copy link** saves the settings, gamma model and selected solution in the URL fragment. Earlier links retain their original gamma model. **Reset** restores the defaults. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
+
+The calculator and charts follow the device theme by default. Choose **Light theme** or **Dark theme** in the footer to override it on this device. The theme stays local when you share a calculation.
 
 ## Gamma
 
 The site defaults to **Extended**. It uses the [BT.2390-12 §6.2 extended formula](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2390-12-2025-PDF-E.pdf#page=30) at every peak so that reference white changes continuously as you adjust the display peak.
 
-For reference monitor checks, select **Options → Gamma → BT.2100**. [BT.2100-3 Table 5, Note 5f](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.2100-3-202502-I!!PDF-E.pdf#page=9) uses the logarithmic formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Both modes apply the [EBU R 167 Annex 3](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=9) surround factor. At the 1,000 cd/m² reference peak both give the same result.
+For reference monitor checks, select **Mode & options → Gamma → BT.2100**. [BT.2100-3 Table 5, Note 5f](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.2100-3-202502-I!!PDF-E.pdf#page=9) uses the logarithmic formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Both modes apply the [EBU R 167 Annex 3](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=9) surround factor. At the 1,000 cd/m² reference peak both give the same result.
 
-**Compare gamma curves** shows both outputs for the same signal, display peak, surround and black level. The upper plot shows base gamma across display peaks. The lower plot magnifies the difference between the two curves. Tap the image to enlarge it.
+**Compare gamma curves** shows both outputs for the same signal, display peak, surround and black level. The upper plot shows base gamma across display peaks. The lower plot magnifies the difference in base gamma (Δγ, Extended minus BT.2100). The dashed line marks your display peak when it lies within the chart. Select **Enlarge chart** to inspect the plots, then **Zoom in** for a closer look.
 
 The BT.2100 formula changes can leave gaps or produce two matching peaks. For example, with 75% HLG, a 5 cd/m² surround and zero black, a 342 cd/m² target gives peaks near 1,988.50 and 2,012.68 cd/m² in BT.2100 mode. The solver searches each interval independently.
 
@@ -78,7 +82,7 @@ minimum (%) = 100 × (4 − 64) / (940 − 64) ≈ -6.8493150684931505
 maximum (%) = 100 × (1019 − 64) / (940 − 64) ≈ 109.01826484018265
 ```
 
-BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom. **Signal curve & details** includes the output at code 1019. It uses the full ratio, conventionally called 109%.
+BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom. **Calculation details** includes the output at code 1019. It uses the full ratio, conventionally called 109%.
 
 ### Black level (`L_B`)
 

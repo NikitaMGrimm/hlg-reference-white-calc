@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>HLG Reference White Calculator</title>
+    <script>
+        // Set the palette before first paint, even when storage is unavailable.
+        const systemDark = matchMedia('(prefers-color-scheme: dark)');
+        const root = document.documentElement;
+        try {
+            const saved = localStorage.getItem('hlg-theme');
+            if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+        } catch {}
+        function applyTheme() {
+            root.toggleAttribute('data-dark', root.dataset.theme ? root.dataset.theme === 'dark' : systemDark.matches);
+        }
+        systemDark.addEventListener('change', applyTheme);
+        applyTheme();
+    </script>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -21,194 +35,242 @@
 </dialog>
 <noscript>Enable JavaScript to calculate luminance.</noscript>
 <main>
-    <section class="result" id="resultsSection" aria-live="polite">
-        <div class="result-header">
-            <h2 id="resultMainLabel">Reference white</h2>
-            <select id="peakChoices" aria-label="Matching display peaks" autocomplete="off" hidden></select>
-        </div>
-        <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">nits</span></div>
-        <div id="messageArea"></div>
-    </section>
+    <div class="setup">
+        <div id="compactResult" aria-hidden="true" hidden><span></span><strong></strong></div>
+        <section class="result" id="resultsSection" aria-live="polite">
+            <div class="result-header">
+                <h2 id="resultMainLabel">Reference white · 75% HLG</h2>
+                <select id="peakChoices" aria-label="Matching display peaks" autocomplete="off" hidden></select>
+            </div>
+            <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">nits</span></div>
+            <div id="messageArea"></div>
+            <div id="resultContext"></div>
+        </section>
 
-    <div class="fields" id="primaryFields">
-        <div class="row" id="targetGroup" hidden>
-            <label for="targetNits">Target</label>
-            <div class="field">
-                <input type="number" id="targetNits" min="0" step="any" data-step-delta="1" value="203.152146" autocomplete="off" aria-label="Target in nits">
-                <span>nits</span>
-            </div>
-        </div>
-        <div class="row" id="peakGroup">
-            <label for="peakNits">Display peak</label>
-            <div class="field">
-                <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off" aria-label="Display peak in nits">
-                <span>nits</span>
-            </div>
-        </div>
-        <div class="row">
-            <label for="preset">Room</label>
-            <select id="preset" autocomplete="off">
-                <option value="5" selected>Studio · 5 nits</option>
-                <option value="0.5">Dark · 0.5 nits</option>
-                <option value="10">Edit · 10 nits</option>
-                <option value="15">Office · 15 nits</option>
-                <option value="25">Bright · 25 nits</option>
-                <option value="custom">Custom nits</option>
-                <option value="lux">From lux</option>
-            </select>
-        </div>
-        <div class="row" id="nitsInput" hidden>
-            <label for="ambientNits">Surround</label>
-            <div class="field">
-                <input type="number" id="ambientNits" min="0" data-exclusive-min step="any" data-step-delta="0.5" value="5" autocomplete="off" aria-label="Surround in nits">
-                <span>nits</span>
-            </div>
-        </div>
-        <div id="luxInputs" hidden>
-            <div class="row">
-                <label for="roomLux">Room light</label>
+        <div class="fields" id="primaryFields">
+            <div class="row" id="targetGroup" hidden>
+                <label for="targetNits">Target</label>
                 <div class="field">
-                    <input type="number" id="roomLux" min="0" data-exclusive-min step="any" data-step-delta="1" value="25" autocomplete="off" aria-label="Room light in lux">
-                    <span>lux</span>
+                    <input type="number" id="targetNits" min="0" step="any" data-step-delta="1" value="203.152146" autocomplete="off" aria-label="Target in nits">
+                    <span>nits</span>
                 </div>
             </div>
-            <div class="row">
-                <label for="reflectivity">Reflectivity</label>
+            <div class="row" id="peakGroup">
+                <label for="peakNits">Display peak</label>
                 <div class="field">
-                    <input type="number" id="reflectivity" min="0" data-exclusive-min max="1" step="any" data-step-delta="0.01" value="0.6" autocomplete="off">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <details id="advanced">
-        <summary>Options <span id="optionSummary"></span></summary>
-        <div class="fields" id="optionFields">
-            <div class="row">
-                <label for="mode">Calculate</label>
-                <select id="mode" autocomplete="off">
-                    <option value="luminance">Luminance</option>
-                    <option value="signal">HLG signal</option>
-                    <option value="peak">Display peak</option>
-                </select>
-            </div>
-            <div id="signalGroup">
-                <div class="row">
-                    <label for="hlgSignalLevel">HLG signal</label>
-                    <div class="field">
-                        <input type="number" id="hlgSignalLevel" min="-6.8493150684931505" max="109.01826484018265" step="any" data-step-delta="0.1" value="75" autocomplete="off" aria-label="HLG signal in percent">
-                        <span>%</span>
-                    </div>
-                </div>
-                <div class="shortcuts" role="group" aria-label="HLG signal presets">
-                    <button type="button" data-code="64">0%</button>
-                    <button type="button" data-code="502">50%</button>
-                    <button type="button" data-code="721">75%</button>
-                    <button type="button" data-code="940">100%</button>
-                    <button type="button" data-code="1019">≈109%</button>
-                </div>
-            </div>
-            <div class="row">
-                <label for="blackLevelNits">Black level</label>
-                <div class="field">
-                    <input type="number" id="blackLevelNits" min="0" step="any" data-step-delta="0.0001" value="0" autocomplete="off" aria-label="Black level in nits">
+                    <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off" aria-label="Display peak in nits">
                     <span>nits</span>
                 </div>
             </div>
             <div class="row">
-                <label for="gammaMode">Gamma</label>
-                <select id="gammaMode" autocomplete="off">
-                    <option value="extended" selected>Extended</option>
-                    <option value="bt2100">BT.2100</option>
+                <label for="preset">Room</label>
+                <select id="preset" autocomplete="off">
+                    <option value="5" selected>Studio · 5 nits</option>
+                    <option value="0.5">Dark · 0.5 nits</option>
+                    <option value="10">Edit · 10 nits</option>
+                    <option value="15">Office · 15 nits</option>
+                    <option value="25">Bright · 25 nits</option>
+                    <option value="custom">Custom nits</option>
+                    <option value="lux">From lux</option>
                 </select>
             </div>
-            <label class="option"><input type="checkbox" id="showCodes" autocomplete="off" aria-controls="codeGroup">Show 10-bit codes</label>
-            <div id="codeGroup" hidden>
-                <div class="row" id="codeEntry">
-                    <label for="codeValue" id="codeLabel">10-bit code</label>
+            <div class="row" id="nitsInput" hidden>
+                <label for="ambientNits">Surround</label>
+                <div class="field">
+                    <input type="number" id="ambientNits" min="0" data-exclusive-min step="any" data-step-delta="0.5" value="5" autocomplete="off" aria-label="Surround in nits">
+                    <span>nits</span>
+                </div>
+            </div>
+            <div id="luxInputs" hidden>
+                <div class="row">
+                    <label for="roomLux">Room light</label>
                     <div class="field">
-                        <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off" aria-describedby="codeHelp">
+                        <input type="number" id="roomLux" min="0" data-exclusive-min step="any" data-step-delta="1" value="25" autocomplete="off" aria-label="Room light in lux">
+                        <span>lux</span>
                     </div>
                 </div>
-                <div id="codeInfo">
-                    <p id="codeHelp"></p>
-                    <button type="button" id="applyNearest" hidden></button>
+                <div class="row">
+                    <label for="reflectivity">Reflectivity</label>
+                    <div class="field">
+                        <input type="number" id="reflectivity" min="0" data-exclusive-min max="1" step="any" data-step-delta="0.01" value="0.6" autocomplete="off">
+                    </div>
                 </div>
-                <div id="resultContext" aria-live="polite"></div>
             </div>
         </div>
-    </details>
 
-    <details id="analysis">
-        <summary>Signal curve &amp; details</summary>
-        <div class="graph-header">
-            <span>Luminance (nits)</span>
-            <div class="switch" role="group" aria-label="Luminance scale">
-                <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
-                <button type="button" data-scale="log" aria-pressed="false">Log</button>
+        <details id="advanced">
+            <summary>Mode &amp; options <span id="optionSummary"></span></summary>
+            <div class="fields" id="optionFields">
+                <div class="row">
+                    <label for="mode">Calculate</label>
+                    <select id="mode" autocomplete="off">
+                        <option value="luminance">Luminance</option>
+                        <option value="signal">HLG signal</option>
+                        <option value="peak">Display peak</option>
+                    </select>
+                </div>
+                <div id="signalGroup">
+                    <div class="row">
+                        <label for="hlgSignalLevel">HLG signal</label>
+                        <div class="field">
+                            <input type="number" id="hlgSignalLevel" min="-6.8493150684931505" max="109.01826484018265" step="any" data-step-delta="0.1" value="75" autocomplete="off" aria-label="HLG signal in percent">
+                            <span>%</span>
+                        </div>
+                    </div>
+                    <div class="shortcuts" role="group" aria-label="HLG signal presets">
+                        <button type="button" data-code="64">0%</button>
+                        <button type="button" data-code="502">50%</button>
+                        <button type="button" data-code="721">75%</button>
+                        <button type="button" data-code="940">100%</button>
+                        <button type="button" data-code="1019">≈109%</button>
+                    </div>
+                </div>
+                <div class="row">
+                    <label for="blackLevelNits">Black level</label>
+                    <div class="field">
+                        <input type="number" id="blackLevelNits" min="0" step="any" data-step-delta="0.0001" value="0" autocomplete="off" aria-label="Black level in nits">
+                        <span>nits</span>
+                    </div>
+                </div>
+                <div class="row">
+                    <label for="gammaMode">Gamma</label>
+                    <select id="gammaMode" autocomplete="off">
+                        <option value="extended" selected>Extended</option>
+                        <option value="bt2100">BT.2100</option>
+                    </select>
+                </div>
+                <label class="option"><input type="checkbox" id="showCodes" autocomplete="off" aria-controls="codeGroup resultContext codeOutput">Show 10-bit codes</label>
+                <div id="codeGroup" hidden>
+                    <div class="row" id="codeEntry">
+                        <label for="codeValue" id="codeLabel">10-bit code</label>
+                        <div class="field">
+                            <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off" aria-describedby="codeHelp">
+                        </div>
+                    </div>
+                    <div id="codeInfo">
+                        <p id="codeHelp"></p>
+                        <button type="button" id="applyNearest" hidden></button>
+                    </div>
+                </div>
             </div>
-        </div>
-        <div id="curve" role="slider" tabindex="0" aria-label="Inspect HLG signal" aria-describedby="graphHelp" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721">
-            <svg id="plot" aria-hidden="true"></svg>
-        </div>
-        <div class="axis-title">HLG signal (%)</div>
-        <div class="probe">
-            <span id="probeSignal">—</span>
-            <strong id="probeNits">—</strong>
-        </div>
-        <p id="graphHelp">Tap, drag or use arrow keys to preview a signal.</p>
-        <div class="probe-actions" hidden>
-            <button type="button" id="usePoint">Use signal</button>
-            <button type="button" id="clearPoint">Cancel</button>
-        </div>
-        <dl>
-            <div><dt>HLG signal</dt><dd id="resultHLGSignalUsed"></dd></div>
-            <div id="codeOutput"><dt><span id="codeOutputLabel"></span> <span id="resultCode"></span></dt><dd id="resultCodeNits"></dd></div>
-            <div><dt>Display peak</dt><dd id="resultPeak"></dd></div>
-            <div id="luminanceAt109Row"><dt>Output at ≈109%</dt><dd id="resultLuminanceAt109"></dd></div>
-            <div><dt>Surround</dt><dd id="resultSurroundLuminance"></dd></div>
-            <div><dt>Black level</dt><dd id="resultBlack"></dd></div>
-            <div><dt>Black lift β</dt><dd id="resultBlackLiftValue"></dd></div>
-            <div><dt>Gamma model</dt><dd id="resultGammaMode"></dd></div>
-            <div><dt>Base gamma</dt><dd id="resultDisplayBaseGamma"></dd></div>
-            <div><dt>Surround factor</dt><dd id="resultSurroundGammaFactor"></dd></div>
-            <div><dt>Effective gamma</dt><dd id="resultEffectiveGamma"></dd></div>
-        </dl>
-    </details>
+        </details>
+    </div>
+    <div class="plots">
+        <details id="analysis">
+            <summary>Signal curve</summary>
+            <div class="graph-header">
+                <span>Luminance (nits)</span>
+                <div class="switch" role="group" aria-label="Luminance scale">
+                    <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
+                    <button type="button" data-scale="log" aria-pressed="false">Log</button>
+                </div>
+            </div>
+            <div id="curve" role="slider" tabindex="0" aria-label="Inspect HLG signal" aria-describedby="graphHelp" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721">
+                <svg id="plot" aria-hidden="true"></svg>
+            </div>
+            <div class="axis-title">HLG signal (%) <span class="headroom">Above 100%</span></div>
+            <div class="probe">
+                <span id="probeSignal">—</span>
+                <strong id="probeNits">—</strong>
+            </div>
+            <p id="graphHelp">Tap, drag or use arrow keys to preview.</p>
+            <div class="probe-actions" hidden>
+                <button type="button" id="usePoint">Use signal</button>
+                <button type="button" id="clearPoint">Cancel</button>
+            </div>
+        </details>
 
-    <details id="comparison">
-        <summary>Compare gamma curves</summary>
-        <p id="comparisonContext"></p>
-        <table aria-describedby="comparisonContext">
-            <thead>
-                <tr><th scope="col">Model</th><th scope="col">Base gamma</th><th scope="col">Output</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">Extended</th><td id="extendedBase"></td><td id="extendedNits"></td></tr>
-                <tr><th scope="row">BT.2100</th><td id="standardBase"></td><td id="standardNits"></td></tr>
-            </tbody>
-        </table>
-        <a href="extended_gamma_formula_comparison.svg" aria-label="Open gamma comparison at full size">
-            <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" width="1000" height="930" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
-        </a>
-        <p><b>Extended</b> uses one continuous formula at every peak. <b>BT.2100</b> switches to the standard formula from 400 through 2,000 nits. Use it for reference monitor checks.</p>
-    </details>
+        <details id="metrics">
+            <summary>Calculation details</summary>
+            <dl>
+                <div><dt>HLG signal</dt><dd id="resultHLGSignalUsed"></dd></div>
+                <div id="codeOutput"><dt><span id="codeOutputLabel"></span> <span id="resultCode"></span></dt><dd id="resultCodeNits"></dd></div>
+                <div><dt>Display peak</dt><dd id="resultPeak"></dd></div>
+                <div id="luminanceAt109Row"><dt>Output at ≈109%</dt><dd id="resultLuminanceAt109"></dd></div>
+                <div><dt>Surround</dt><dd id="resultSurroundLuminance"></dd></div>
+                <div><dt>Black level</dt><dd id="resultBlack"></dd></div>
+                <div><dt>Black lift β</dt><dd id="resultBlackLiftValue"></dd></div>
+                <div><dt>Gamma model</dt><dd id="resultGammaMode"></dd></div>
+                <div><dt>Base gamma</dt><dd id="resultDisplayBaseGamma"></dd></div>
+                <div><dt>Surround factor</dt><dd id="resultSurroundGammaFactor"></dd></div>
+                <div><dt>Effective gamma</dt><dd id="resultEffectiveGamma"></dd></div>
+            </dl>
+        </details>
 
-    <details id="guide">
-        <summary>Input guide</summary>
-        <h3>Display peak and black level</h3>
-        <p>Measure a 100% HLG white patch in the display mode you’re using. The advertised HDR peak can differ. For 1000ext, enter 1000 nits. Use the measured black level in the same room, or keep zero for an ideal display.</p>
-        <h3>Room</h3>
-        <p>Choose a preset or use <b>Custom nits</b> for the measured brightness of the area around the screen. One nit equals one cd/m².</p>
-        <p>With a light meter, choose <b>From lux</b>. The calculator estimates surround brightness as lux × reflectivity ÷ π. Try 0.6 for a light wall or 0.18 for an 18% grey card.</p>
-        <h3>Signal and code</h3>
-        <p>75% HLG is reference white. 100% is the nominal peak. The ≈109% preset uses the highest video signal, which requires extra display headroom.</p>
-        <p>A 10-bit code is a whole number that represents a signal level in a video file. In narrow range, 64 is black, 721 is reference white and 940 is the nominal peak. Turn on <b>Show 10-bit codes</b> in Options to enter a code from 4 to 1019.</p>
-        <h3>Working backwards</h3>
-        <p>In <b>Options → Calculate</b>, choose <b>HLG signal</b> or <b>Display peak</b> and enter a target in nits. The peak search covers 100 to 10,000 nits. If several peaks match, tap one to inspect it.</p>
-    </details>
+        <details id="comparison">
+            <summary>Compare gamma curves</summary>
+            <div class="compare-layout">
+                <div>
+                    <p id="comparisonContext"></p>
+                    <table aria-describedby="comparisonContext">
+                        <thead>
+                            <tr><th scope="col">Model</th><th scope="col">Base gamma</th><th scope="col">Output</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><th scope="row">Extended</th><td id="extendedBase"></td><td id="extendedNits"></td></tr>
+                            <tr><th scope="row">BT.2100</th><td id="standardBase"></td><td id="standardNits"></td></tr>
+                        </tbody>
+                    </table>
+                    <p id="difference"></p>
+                    <p>Base gamma differs only from 400 to 2,000 nits. Filled dots show the difference (Δγ) at the limits, open dots just outside.</p>
+                    <p><b>Extended</b> stays continuous at every peak. Use <b>BT.2100</b> for reference monitor checks.</p>
+                </div>
+                <a href="extended_gamma_formula_comparison.svg" aria-haspopup="dialog">
+                    <span class="chart-caption"><span class="peak-key"></span>Enlarge chart</span>
+                    <span class="gamma-plot">
+                        <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" width="1000" height="930" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
+                        <svg viewBox="0 0 400 372" aria-hidden="true">
+                            <path d="M0 44v144 M0 240v78" vector-effect="non-scaling-stroke"/>
+                            <circle r="4"/>
+                        </svg>
+                    </span>
+                </a>
+            </div>
+        </details>
+
+        <details id="guide">
+            <summary>Input guide</summary>
+            <div class="guide-layout">
+                <div>
+                    <h3>Display peak and black level</h3>
+                    <p>Measure a 100% HLG white patch in the display mode you’re using. The advertised HDR peak can differ. For 1000ext, enter 1000 nits. Use the measured black level in the same room, or keep zero for an ideal display.</p>
+                </div>
+                <div>
+                    <h3>Room</h3>
+                    <p>Choose a preset or use <b>Custom nits</b> for the measured brightness of the area around the screen. One nit equals one cd/m².</p>
+                    <p>With a light meter, choose <b>From lux</b>. The calculator estimates surround brightness as lux × reflectivity ÷ π. Try 0.6 for a light wall or 0.18 for an 18% grey card.</p>
+                </div>
+                <div>
+                    <h3>Signal and code</h3>
+                    <p>75% HLG is reference white. 100% is the nominal peak. The ≈109% preset uses the highest video signal, which requires extra display headroom.</p>
+                    <p>A 10-bit code is a whole number that represents a signal level in a video file. In narrow range, 64 is black, 721 is reference white and 940 is the nominal peak. Turn on <b>Show 10-bit codes</b> in Mode &amp; options to enter a code from 4 to 1019.</p>
+                </div>
+                <div>
+                    <h3>Working backwards</h3>
+                    <p>In <b>Mode &amp; options → Calculate</b>, choose <b>HLG signal</b> or <b>Display peak</b> and enter a target in nits. The peak search covers 100 to 10,000 nits. If several peaks match, tap one to inspect it.</p>
+                </div>
+            </div>
+        </details>
+    </div>
 </main>
-<footer><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc">Source on GitHub</a></footer>
+<footer>
+    <a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc">Source on GitHub</a>
+    <div class="theme">
+        <select id="theme" aria-label="Color theme" autocomplete="off">
+            <option value="system">System theme</option>
+            <option value="light">Light theme</option>
+            <option value="dark">Dark theme</option>
+        </select>
+    </div>
+</footer>
+<dialog id="enlarged" aria-label="Gamma comparison" autofocus>
+    <form method="dialog" class="chart-caption">
+        <span class="peak-key"></span>
+        <button type="button" id="zoom" aria-controls="zoomFrame">Zoom in</button>
+        <button>Close</button>
+    </form>
+    <div id="zoomFrame" role="region" aria-label="Gamma plots"></div>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

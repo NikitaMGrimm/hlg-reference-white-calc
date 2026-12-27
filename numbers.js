@@ -51,3 +51,8 @@ export function formatNumber(value, fixedDigits) {
     }
     return value.toFixed(fixedDigits);
 }
+
+// Keep small nonzero values distinguishable without trailing zeros in headings.
+export function compactNumber(value, digits = 2) {
+    return String(Number(Math.abs(value) < 10 ** -digits ? value.toPrecision(3) : value.toFixed(digits)));
+}
