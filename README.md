@@ -14,19 +14,21 @@ It does **not** define a universal paper-white value for PQ/HDR10 games, Windows
 
 Set **Display peak** and **Room** to calculate reference white at 75% HLG. One nit equals one cd/m². Choose **Custom nits** or **From lux** in the room menu to enter your own measurements.
 
-Open **Advanced** to change the calculation, signal, black level or gamma model. Tap a value marked ≈ to edit it at full precision.
+Open **Options** to change the calculation, signal, black level or gamma model. The signal presets include reference white (75%) and the highest video level (≈109%). Turn on **Show − and + buttons** for fine adjustments. Tap a value marked ≈ to edit it at full precision. **Input guide** explains what to measure.
 
 | Mode | Inputs | Result |
 | --- | --- | --- |
 | Luminance | Display peak and a percentage or 10-bit code | Rendered luminance in cd/m² |
-| HLG signal | Display peak and target luminance | Continuous signal, nearest code and its actual luminance |
+| HLG signal | Display peak and target luminance | Signal percentage and optional nearest code with its actual luminance |
 | Display peak | Signal and target luminance | Matching nominal peaks from 100 to 10,000 cd/m² |
 
-Entering a percentage keeps the continuous value. Entering a whole code uses `(code − 64) / 876`. At zero luminance, several sub-black codes can clip to the same output. The signal solver returns the upper clipping threshold.
+Turn on **Show 10-bit codes** to see video codes alongside the percentages. A code is a whole number representing a signal level. For example, code 721 equals 75% HLG. When a percentage falls between codes, the calculator keeps your exact percentage until you choose **Use code** or enter a code. The normalized signal is `(code − 64) / 876`.
+
+At zero luminance, several sub-black codes can clip to the same output. The signal solver returns the upper clipping threshold.
 
 The peak solver recalculates gamma and black lift for each candidate. The search requires a positive target and a nonzero signal. If several peaks match, choose one to inspect its curve.
 
-Open **Curve & details** and tap or drag across the EOTF graph to inspect any code. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use code** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+Open **Signal curve & details** and tap or drag across the graph to preview a signal. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use signal** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
 
 **Copy link** saves the settings, gamma model and selected solution in the URL fragment. Earlier links retain their original gamma model. **Reset** restores the defaults. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
 
@@ -34,7 +36,9 @@ Open **Curve & details** and tap or drag across the EOTF graph to inspect any co
 
 The site defaults to **Extended**. It uses the [BT.2390-12 §6.2 extended formula](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2390-12-2025-PDF-E.pdf#page=30) at every peak so that reference white changes continuously as you adjust the display peak.
 
-For reference monitor checks, select **Advanced → Gamma → BT.2100**. [BT.2100-3 Table 5, Note 5f](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.2100-3-202502-I!!PDF-E.pdf#page=9) uses the logarithmic formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Both modes apply the [EBU R 167 Annex 3](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=9) surround factor. At the 1,000 cd/m² reference peak both give the same result.
+For reference monitor checks, select **Options → Gamma → BT.2100**. [BT.2100-3 Table 5, Note 5f](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.2100-3-202502-I!!PDF-E.pdf#page=9) uses the logarithmic formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Both modes apply the [EBU R 167 Annex 3](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=9) surround factor. At the 1,000 cd/m² reference peak both give the same result.
+
+**Compare gamma curves** shows both outputs for the same signal, display peak, surround and black level. The upper plot shows base gamma across display peaks. The lower plot magnifies the difference between the two curves. Tap the image to enlarge it.
 
 The BT.2100 formula changes can leave gaps or produce two matching peaks. For example, with 75% HLG, a 5 cd/m² surround and zero black, a 342 cd/m² target gives peaks near 1,988.50 and 2,012.68 cd/m² in BT.2100 mode. The solver searches each interval independently.
 

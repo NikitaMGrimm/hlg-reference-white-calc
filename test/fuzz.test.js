@@ -901,20 +901,12 @@ test('generated graph paths preserve logarithmic bounds and both strict disconti
         path.join(projectRoot, 'extended_gamma_formula_comparison.svg'),
         'utf8'
     );
-    const source = fs.readFileSync(
-        path.join(projectRoot, 'scripts', 'generate-gamma-comparison-svg.js'),
-        'utf8'
-    );
     const strictPaths = [...svg.matchAll(
         /<path class="strict strict-segment" d="([^"]+)"\/>/g
     )].map((match) => match[1]);
     const extendedPath = svg.match(/<path class="extended" d="([^"]+)"\/>/)[1];
 
     assert.equal(strictPaths.length, 3);
-    assert.match(source, /const strictLow = samples\(minPeak, 400, true\);/);
-    assert.match(source, /const strictMiddle = samples\(400, 2000, false\);/);
-    assert.match(source, /const strictHigh = samples\(2000, maxPeak, true\);/);
-    assert.doesNotMatch(source, /strictLow\.concat|strictMiddle\.concat|strictHigh\.concat/);
 
     function points(pathData) {
         return [...pathData.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)]
@@ -922,22 +914,41 @@ test('generated graph paths preserve logarithmic bounds and both strict disconti
     }
 
     function graphX(peakNits) {
-        return 86 + (Math.log10(peakNits) - Math.log10(100))
-            / (Math.log10(10000) - Math.log10(100)) * 992;
+        return 46 + (Math.log10(peakNits) - Math.log10(100))
+            / (Math.log10(10000) - Math.log10(100)) * 328;
     }
 
     function graphY(gamma) {
-        return 72 + (1.8 - gamma) / (1.8 - 0.8) * 576;
+        return 44 + (1.8 - gamma) / (1.8 - 0.8) * 144;
     }
 
     const pathPoints = strictPaths.map(points);
     const extendedPoints = points(extendedPath);
-    for (const segment of [...pathPoints, extendedPoints]) {
+    // Verify the actual samples against the independent formula on each branch.
+    const ranges = [[100, 400, true], [400, 2000, false], [2000, 10000, true], [100, 10000, true]];
+    for (const [i, segment] of [...pathPoints, extendedPoints].entries()) {
         assert.equal(segment.length, 180);
+        const [low, high, extended] = ranges[i];
+        for (const [index, [px, py]] of segment.entries()) {
+            const peak = index === segment.length - 1 ? high : low * (high / low) ** (index / (segment.length - 1));
+            assertClose(px, graphX(peak), 'sample x', { relative: 0, absolute: 5e-5 });
+            assertClose(py, graphY(oracleBaseGamma(peak, extended)), 'sample y', { relative: 0, absolute: 5e-5 });
+        }
         for (let index = 1; index < segment.length; index += 1) {
             assert.ok(segment[index - 1][0] < segment[index][0], 'graph x must increase');
             assert.ok(segment[index - 1][1] > segment[index][1], 'gamma graph y must decrease');
         }
+    }
+
+    const difference = svg.match(/<path class="difference" d="([^"]+)"\/>/)[1];
+    assert.equal(difference.match(/M/g).length, 3, 'difference has three separate branches');
+    const middle = points(difference);
+    assert.equal(middle.length, pathPoints[1].length);
+    for (const [i, [px, py]] of middle.entries()) {
+        const peak = 400 * 5 ** (i / (middle.length - 1));
+        const delta = oracleBaseGamma(peak, true) - oracleBaseGamma(peak, false);
+        assertClose(px, graphX(peak), 'difference x', { relative: 0, absolute: 5e-5 });
+        assertClose(py, 318 - delta * 78 / 0.012, 'difference y', { relative: 0, absolute: 5e-5 });
     }
 
     const expectedEndpoints = [

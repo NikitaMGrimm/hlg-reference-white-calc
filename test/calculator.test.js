@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { displayModel, nearestCode, signalFromCode, solvePeaks, solveSignal } from '../calculator.js';
+import { displayModel, matchesCode, nearestCode, signalFromCode, solvePeaks, solveSignal } from '../calculator.js';
 
 test('all 10-bit codes round trip, with integer and range checks', () => {
     for (let code = 4; code <= 1019; code++) {
@@ -11,6 +11,15 @@ test('all 10-bit codes round trip, with integer and range checks', () => {
     }
     assert.equal(signalFromCode(721), 0.75);
     assert.equal(signalFromCode(940), 1);
+});
+
+test('a rounded percentage conversion matches the code without snapping near-black signals', () => {
+    for (let code = 4; code <= 1019; code++) {
+        const percent = 100 * (code - 64) / 876;
+        assert.ok(matchesCode(percent / 100, code));
+    }
+    assert.equal(matchesCode(1e-14, 64), false);
+    assert.equal(matchesCode(0.7, 677), false);
 });
 
 test('inverse signal recovers every unclipped code including both endpoints', () => {

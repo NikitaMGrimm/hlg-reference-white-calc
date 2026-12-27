@@ -14,6 +14,11 @@ export function nearestCode(signal) {
     return Math.round(64 + 876 * signal);
 }
 
+// Allow rounding from percentage conversion without treating dim signals as zero.
+export function matchesCode(signal, code) {
+    return Math.abs(signalFromCode(code) - signal) <= 8 * Number.EPSILON * Math.abs(signal);
+}
+
 export function displayModel(peak, surround, black, forceExtended) {
     const gamma = calculateSystemGamma(peak, surround, forceExtended);
     const beta = calculateBlackLevelLift(black, peak, gamma.effectiveGamma);
@@ -38,7 +43,7 @@ export function solveSignal(target, model) {
     const min = HLG_TOTAL_RANGE_MIN_SIGNAL;
     const max = HLG_EXTENDED_RANGE_SIGNAL;
     if (signal < min - 1e-14 || signal > max + 1e-14) {
-        throw new RangeError('Target is outside codes 4–1019 for this display. Change the peak or target.');
+        throw new RangeError('Target is outside the HLG range for this display. Change the peak or target.');
     }
     if (target === 0) {
         // Rounding at the clamp can otherwise leave a positive residual.

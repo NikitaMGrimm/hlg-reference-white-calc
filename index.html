@@ -24,7 +24,7 @@
         <h2 id="resultMainLabel">Reference white</h2>
         <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">nits</span></div>
         <div id="resultContext"></div>
-        <div id="luminanceAt109Row" hidden>Code 1019 · <span id="resultLuminanceAt109"></span></div>
+        <div id="luminanceAt109Row" hidden>≈109% HLG · <span id="resultLuminanceAt109"></span></div>
         <div id="peakChoices" aria-label="Matching display peaks" hidden></div>
         <div id="messageArea"></div>
     </section>
@@ -81,7 +81,7 @@
     </div>
 
     <details id="advanced">
-        <summary>Advanced</summary>
+        <summary>Options <span id="optionSummary"></span></summary>
         <div class="fields">
             <div class="row">
                 <label for="mode">Calculate</label>
@@ -99,11 +99,22 @@
                         <span>%</span>
                     </div>
                 </div>
-                <div class="row">
-                    <label for="codeValue" id="codeLabel">10-bit code</label>
-                    <div class="field">
-                        <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off">
+                <div class="shortcuts" role="group" aria-label="HLG signal presets">
+                    <button type="button" data-code="64">0%</button>
+                    <button type="button" data-code="502">50%</button>
+                    <button type="button" data-code="721">75%</button>
+                    <button type="button" data-code="940">100%</button>
+                    <button type="button" data-code="1019">≈109%</button>
+                </div>
+                <div id="codeGroup" hidden>
+                    <div class="row">
+                        <label for="codeValue" id="codeLabel">10-bit code</label>
+                        <div class="field">
+                            <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off" aria-describedby="codeHelp">
+                        </div>
                     </div>
+                    <p id="codeHelp"></p>
+                    <button type="button" id="applyNearest" hidden></button>
                 </div>
             </div>
             <div class="row">
@@ -120,12 +131,16 @@
                     <option value="bt2100">BT.2100</option>
                 </select>
             </div>
-            <label class="option"><input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">Show output at code 1019</label>
+            <div>
+                <label class="option"><input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">Show output at ≈109% HLG</label>
+                <label class="option"><input type="checkbox" id="showCodes" autocomplete="off" aria-controls="codeGroup">Show 10-bit codes</label>
+                <label class="option"><input type="checkbox" id="showSteps" autocomplete="off">Show − and + buttons</label>
+            </div>
         </div>
     </details>
 
     <details id="analysis">
-        <summary>Curve &amp; details</summary>
+        <summary>Signal curve &amp; details</summary>
         <div class="graph-header">
             <span>Luminance (nits)</span>
             <div class="switch" role="group" aria-label="Luminance scale">
@@ -133,7 +148,7 @@
                 <button type="button" data-scale="log" aria-pressed="false">Log</button>
             </div>
         </div>
-        <div id="curve" role="slider" tabindex="0" aria-label="Inspect 10-bit HLG code" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721">
+        <div id="curve" role="slider" tabindex="0" aria-label="Inspect HLG signal" aria-describedby="graphHelp" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721">
             <svg id="plot" aria-hidden="true"></svg>
         </div>
         <div class="axis-title">HLG signal (%)</div>
@@ -141,22 +156,58 @@
             <span id="probeSignal">—</span>
             <strong id="probeNits">—</strong>
         </div>
+        <p id="graphHelp">Tap, drag or use the arrow keys to preview a signal.</p>
         <div class="probe-actions" hidden>
-            <button type="button" id="usePoint">Use code</button>
+            <button type="button" id="usePoint">Use signal</button>
             <button type="button" id="clearPoint">Cancel</button>
         </div>
         <dl>
-            <div id="codeOutput"><dt>Code <span id="resultCode"></span></dt><dd id="resultCodeNits"></dd></div>
+            <div><dt>HLG signal</dt><dd id="resultHLGSignalUsed"></dd></div>
+            <div id="codeOutput"><dt><span id="codeOutputLabel"></span> <span id="resultCode"></span></dt><dd id="resultCodeNits"></dd></div>
+            <div><dt>Display peak</dt><dd id="resultPeak"></dd></div>
             <div><dt>Surround</dt><dd id="resultSurroundLuminance"></dd></div>
+            <div><dt>Black level</dt><dd id="resultBlack"></dd></div>
             <div><dt>Black lift β</dt><dd id="resultBlackLiftValue"></dd></div>
+            <div><dt>Gamma model</dt><dd id="resultGammaMode"></dd></div>
             <div><dt>Base gamma</dt><dd id="resultDisplayBaseGamma"></dd></div>
             <div><dt>Surround factor</dt><dd id="resultSurroundGammaFactor"></dd></div>
             <div><dt>Effective gamma</dt><dd id="resultEffectiveGamma"></dd></div>
         </dl>
-        <a href="extended_gamma_formula_comparison.svg">Compare gamma curves</a>
+    </details>
+
+    <details id="comparison">
+        <summary>Compare gamma curves</summary>
+        <p id="comparisonContext"></p>
+        <table aria-describedby="comparisonContext">
+            <thead>
+                <tr><th scope="col">Model</th><th scope="col">Base gamma</th><th scope="col">Output</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">Extended</th><td id="extendedBase"></td><td id="extendedNits"></td></tr>
+                <tr><th scope="row">BT.2100</th><td id="standardBase"></td><td id="standardNits"></td></tr>
+            </tbody>
+        </table>
+        <a href="extended_gamma_formula_comparison.svg" aria-label="Open gamma comparison at full size">
+            <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
+        </a>
+        <p><b>Extended</b> uses one continuous formula at every peak. <b>BT.2100</b> switches to the standard formula from 400 through 2,000 nits. Use it for reference monitor checks.</p>
+    </details>
+
+    <details id="guide">
+        <summary>Input guide</summary>
+        <h3>Display peak and black level</h3>
+        <p>Measure a 100% HLG white patch in the display mode you’re using. The advertised HDR peak can differ. For 1000ext, enter 1000 nits. Use the measured black level in the same room, or keep zero for an ideal display.</p>
+        <h3>Room</h3>
+        <p>Choose a preset or use <b>Custom nits</b> for the measured brightness of the area around the screen. One nit equals one cd/m².</p>
+        <p>With a light meter, choose <b>From lux</b>. The calculator estimates surround brightness as lux × reflectivity ÷ π. Try 0.6 for a light wall or 0.18 for an 18% grey card.</p>
+        <h3>Signal and code</h3>
+        <p>75% HLG is reference white. 100% is the nominal peak. The ≈109% preset uses the highest video signal, which requires extra display headroom.</p>
+        <p>A 10-bit code is a whole number that represents a signal level in a video file. In narrow range, 64 is black, 721 is reference white and 940 is the nominal peak. Turn on <b>Show 10-bit codes</b> in Options to enter a code from 4 to 1019.</p>
+        <h3>Working backwards</h3>
+        <p>In <b>Options → Calculate</b>, choose <b>HLG signal</b> or <b>Display peak</b> and enter a target in nits. The peak search covers 100 to 10,000 nits. If several peaks match, tap one to inspect it.</p>
     </details>
 </main>
-<footer><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc#readme">Guide &amp; source</a></footer>
+<footer><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc">Source on GitHub</a></footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

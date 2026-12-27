@@ -135,6 +135,7 @@ test('the gamma comparison uses the generated accessible SVG, not a stale raster
     const chart = fs.readFileSync(chartPath, 'utf8');
 
     assert.match(html, /href="extended_gamma_formula_comparison\.svg"/);
+    assert.match(html, /src="extended_gamma_formula_comparison\.svg"/);
     assert.doesNotMatch(html, /extended_gamma_formula_comparison(?:_v2)?\.png/);
     assert.match(chart, /role="img" aria-labelledby="chart-title chart-description"/);
     assert.match(chart, /logarithmic scale/);

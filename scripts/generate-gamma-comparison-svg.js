@@ -7,132 +7,90 @@ import { calculateBaseSystemGamma } from '../hlg.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputPath = path.join(root, 'extended_gamma_formula_comparison.svg');
 
-const WIDTH = 1120;
-const HEIGHT = 760;
-const margin = { top: 72, right: 42, bottom: 112, left: 86 };
-const plotWidth = WIDTH - margin.left - margin.right;
-const plotHeight = HEIGHT - margin.top - margin.bottom;
-const minPeak = 100;
-const maxPeak = 10000;
-const minGamma = 0.8;
-const maxGamma = 1.8;
-const decimalPlaces = 4;
+const left = 46;
+const right = 374;
+const x = peak => left + (Math.log10(peak) - 2) / 2 * (right - left);
+const y = gamma => 188 - (gamma - 0.8) * 144;
+const deltaY = delta => 318 - delta / 0.012 * 78;
+const format = value => Number(value.toFixed(4));
 
-function x(peak) {
-    return margin.left + (Math.log10(peak) - Math.log10(minPeak))
-        / (Math.log10(maxPeak) - Math.log10(minPeak)) * plotWidth;
+function pathData(from, to, ordinate) {
+    // Include both boundaries exactly so each side of a jump can be drawn separately.
+    const count = 180;
+    return Array.from({ length: count }, (_, i) => {
+        const peak = i === count - 1 ? to : from * (to / from) ** (i / (count - 1));
+        return (i ? 'L ' : 'M ') + format(x(peak)) + ' ' + format(ordinate(peak));
+    }).join(' ');
 }
 
-function y(gamma) {
-    return margin.top + (maxGamma - gamma) / (maxGamma - minGamma) * plotHeight;
-}
-
-function format(value) {
-    return Number(value.toFixed(decimalPlaces));
-}
-
-function samples(from, to, forceExtended, count = 180) {
-    return Array.from({ length: count }, (_, index) => {
-        const progress = index / (count - 1);
-        const peak = from * (to / from) ** progress;
-        return [x(peak), y(calculateBaseSystemGamma(peak, forceExtended))];
-    });
-}
-
-function pathFrom(points) {
-    return points.map(([pointX, pointY], index) => `${index === 0 ? 'M' : 'L'} ${format(pointX)} ${format(pointY)}`).join(' ');
-}
-
-function circle(peak, gamma, classes) {
-    return `<circle class="${classes}" cx="${format(x(peak))}" cy="${format(y(gamma))}" r="5.5"/>`;
-}
-
-function text(pointX, pointY, value, attributes = '') {
-    return `<text x="${format(pointX)}" y="${format(pointY)}" ${attributes}>${value}</text>`;
+function horizontal(ticks, ordinate, decimals) {
+    return ticks.map(tick => {
+        const pos = format(ordinate(tick));
+        const label = tick === 0 ? '0' : tick.toFixed(decimals);
+        return `<path class="grid" d="M${left} ${pos}H${right}"/>
+  <text x="39" y="${pos + 5}" text-anchor="end">${label}</text>`;
+    }).join('\n  ');
 }
 
 export function buildSvg() {
-    const extended = samples(minPeak, maxPeak, true);
-    // Separate paths preserve BT.2100's two discontinuities instead of drawing
-    // a fictitious interpolation between the one-sided values.
-    const strictLow = samples(minPeak, 400, true);
-    const strictMiddle = samples(400, 2000, false);
-    const strictHigh = samples(2000, maxPeak, true);
-    const gamma400Strict = calculateBaseSystemGamma(400, false);
-    const gamma400Extended = calculateBaseSystemGamma(400, true);
-    const gamma2000Strict = calculateBaseSystemGamma(2000, false);
-    const gamma2000Extended = calculateBaseSystemGamma(2000, true);
-    const xTicks = [100, 200, 400, 1000, 2000, 4000, 10000];
-    const yTicks = [0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
-
-    const xGrid = xTicks.map((peak) => `<line class="grid" x1="${format(x(peak))}" y1="${margin.top}" x2="${format(x(peak))}" y2="${HEIGHT - margin.bottom}"/>`).join('\n    ');
-    const yGrid = yTicks.map((gamma) => `<line class="grid" x1="${margin.left}" y1="${format(y(gamma))}" x2="${WIDTH - margin.right}" y2="${format(y(gamma))}"/>`).join('\n    ');
-    const xLabels = xTicks.map((peak) => text(x(peak), HEIGHT - margin.bottom + 28, peak.toLocaleString('en-US'), 'class="tick-label" text-anchor="middle"')).join('\n    ');
-    const yLabels = yTicks.map((gamma) => text(margin.left - 12, y(gamma) + 5, gamma.toFixed(1), 'class="tick-label" text-anchor="end"')).join('\n    ');
+    const extended = peak => calculateBaseSystemGamma(peak, true);
+    const standard = peak => calculateBaseSystemGamma(peak, false);
+    const difference = peak => deltaY(extended(peak) - standard(peak));
+    const vertical = [100, 400, 1000, 2000, 10000].map(peak => {
+        const pos = format(x(peak));
+        return `<path class="grid" d="M${pos} 44V188 M${pos} 240V318"/>
+  <text x="${pos}" y="340" text-anchor="middle">${peak.toLocaleString('en-US')}</text>`;
+    }).join('\n  ');
+    const markers = [400, 2000].map(peak =>
+        `<circle class="open-marker" cx="${format(x(peak))}" cy="${deltaY(0)}" r="3.5"/>
+  <circle class="filled-marker" cx="${format(x(peak))}" cy="${format(difference(peak))}" r="3.5"/>`
+    ).join('\n  ');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-labelledby="chart-title chart-description">
-  <title id="chart-title">HLG base gamma: BT.2100 strict piecewise versus forced extended formula</title>
-  <desc id="chart-description">Logarithmic nominal HLG peak luminance from 100 to 10,000 cd per square metre versus dimensionless base gamma. The blue strict curve uses the extended formula below 400 and above 2,000 cd per square metre and the standard formula inclusively between them. Open and filled circles show the two one-sided values at each discontinuity. The orange dashed curve uses the extended formula at all peaks.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="930" viewBox="0 0 400 372" role="img" aria-labelledby="chart-title chart-description">
+  <title id="chart-title">HLG base gamma and the difference between Extended and BT.2100</title>
+  <desc id="chart-description">Both plots use a logarithmic scale for display peak from 100 to 10,000 nits. The curves almost coincide. The lower plot magnifies the difference, Extended minus BT.2100, which is zero outside 400 to 2,000 nits. Filled endpoints show the difference at the limits. Open endpoints show the values just outside them.</desc>
   <style>
-    .background { fill: #fff; }
-    .grid { stroke: #d6dde1; stroke-width: 1; }
-    .axis { stroke: #26333d; stroke-width: 1.5; }
-    .boundary { stroke: #6e9fc7; stroke-width: 1.5; stroke-dasharray: 5 5; }
-    .strict { fill: none; stroke: #1f77b4; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-    .extended { fill: none; stroke: #d65f00; stroke-width: 3.5; stroke-dasharray: 11 7; stroke-linecap: round; }
-    .open-marker { fill: #fff; stroke: #1f77b4; stroke-width: 3; }
-    .filled-marker { fill: #1f77b4; stroke: #1f77b4; stroke-width: 2; }
-    text { fill: #26333d; font-family: Arial, sans-serif; }
-    .title { font-size: 25px; font-weight: 700; }
-    .axis-label { font-size: 18px; font-weight: 600; }
-    .tick-label { font-size: 15px; }
-    .annotation { font-size: 14px; font-weight: 600; }
-    .legend-label { font-size: 16px; }
+    :root { --ink: #171818; --muted: #565957; --paper: #fcfcfa; --grid: #cecfc9; --blue: #153fc4; --amber: #b94a05 }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #f3f3ef; --muted: #bfc2bd; --paper: #111212; --grid: #414342; --blue: #92aeff; --amber: #ffaf73 }
+    }
+    text { fill: var(--muted); font: 14px "Helvetica Neue", Arial, sans-serif }
+    .heading { fill: var(--ink); font-size: 15px; font-weight: bold }
+    path { fill: none; stroke-width: 2.4 }
+    .grid { stroke: var(--grid); stroke-width: 1 }
+    .extended { stroke: var(--blue) }
+    .strict { stroke: var(--amber); stroke-dasharray: 6 5 }
+    .difference { stroke: var(--ink); stroke-width: 2 }
+    .open-marker { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6 }
+    .filled-marker { fill: var(--ink) }
   </style>
-  <rect class="background" width="100%" height="100%"/>
-  ${xGrid}
-  ${yGrid}
-  <line class="boundary" x1="${format(x(400))}" y1="${margin.top}" x2="${format(x(400))}" y2="${HEIGHT - margin.bottom}"/>
-  <line class="boundary" x1="${format(x(2000))}" y1="${margin.top}" x2="${format(x(2000))}" y2="${HEIGHT - margin.bottom}"/>
-  <path class="extended" d="${pathFrom(extended)}"/>
-  <path class="strict strict-segment" d="${pathFrom(strictLow)}"/>
-  <path class="strict strict-segment" d="${pathFrom(strictMiddle)}"/>
-  <path class="strict strict-segment" d="${pathFrom(strictHigh)}"/>
-  ${circle(400, gamma400Extended, 'open-marker')}
-  ${circle(400, gamma400Strict, 'filled-marker')}
-  ${circle(2000, gamma2000Strict, 'filled-marker')}
-  ${circle(2000, gamma2000Extended, 'open-marker')}
-  <line class="axis" x1="${margin.left}" y1="${HEIGHT - margin.bottom}" x2="${WIDTH - margin.right}" y2="${HEIGHT - margin.bottom}"/>
-  <line class="axis" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${HEIGHT - margin.bottom}"/>
-  ${xLabels}
-  ${yLabels}
-  ${text(WIDTH / 2, 35, 'HLG base gamma: strict BT.2100 versus forced extended formula', 'class="title" text-anchor="middle"')}
-  <text x="${WIDTH / 2}" y="${HEIGHT - 28}" class="axis-label" text-anchor="middle">Nominal HLG peak luminance L<tspan baseline-shift="sub" font-size="13">W</tspan> (cd/m², logarithmic scale)</text>
-  ${text(25, HEIGHT / 2, 'Base gamma γ (dimensionless)', 'class="axis-label" text-anchor="middle" transform="rotate(-90 25 ' + HEIGHT / 2 + ')"')}
-  ${text(x(400), margin.top + 22, '400', 'class="annotation" text-anchor="middle"')}
-  ${text(x(2000), margin.top + 22, '2,000', 'class="annotation" text-anchor="middle"')}
-  ${text((x(400) + x(2000)) / 2, margin.top + 44, 'strict standard-formula range (inclusive)', 'class="annotation" text-anchor="middle"')}
-  <g transform="translate(110 180)">
-    <rect x="-12" y="-25" width="350" height="70" rx="4" fill="#fff" stroke="#aeb7bd"/>
-    <path class="strict" d="M 4 0 L 47 0"/>
-    ${text(60, 6, 'Strict BT.2100 piecewise base gamma', 'class="legend-label"')}
-    <path class="extended" d="M 4 27 L 47 27"/>
-    ${text(60, 33, 'Forced extended formula at all peaks', 'class="legend-label"')}
-  </g>
+  <rect width="400" height="372" fill="var(--paper)"/>
+  <text x="0" y="18" class="heading">Base gamma</text>
+  <path class="extended key" d="M144 13h25"/>
+  <text x="176" y="18">Extended</text>
+  <path class="strict" d="M267 13h25"/>
+  <text x="300" y="18">BT.2100</text>
+  ${vertical}
+  ${horizontal([0.8, 1, 1.2, 1.4, 1.6, 1.8], y, 1)}
+  <path class="extended" d="${pathData(100, 10000, peak => y(extended(peak)))}"/>
+  <path class="strict strict-segment" d="${pathData(100, 400, peak => y(extended(peak)))}"/>
+  <path class="strict strict-segment" d="${pathData(400, 2000, peak => y(standard(peak)))}"/>
+  <path class="strict strict-segment" d="${pathData(2000, 10000, peak => y(extended(peak)))}"/>
+  <text x="0" y="218" class="heading">Difference (Extended − BT.2100)</text>
+  ${horizontal([0, 0.006, 0.012], deltaY, 3)}
+  <path class="difference" d="M${left} 318H${format(x(400))} ${pathData(400, 2000, difference)} M${format(x(2000))} 318H${right}"/>
+  ${markers}
+  <text x="210" y="366" text-anchor="middle">Display peak (nits, log scale)</text>
 </svg>
 `;
 }
 
-function main() {
-    const expected = buildSvg();
-    if (process.argv.includes('--check')) {
-        if (!fs.existsSync(outputPath) || fs.readFileSync(outputPath, 'utf8') !== expected) {
-            throw new Error('extended_gamma_formula_comparison.svg is out of date. Run node scripts/generate-gamma-comparison-svg.js.');
-        }
-        return;
+const expected = buildSvg();
+if (process.argv.includes('--check')) {
+    if (!fs.existsSync(outputPath) || fs.readFileSync(outputPath, 'utf8') !== expected) {
+        throw new Error('extended_gamma_formula_comparison.svg is out of date. Run node scripts/generate-gamma-comparison-svg.js.');
     }
+} else {
     fs.writeFileSync(outputPath, expected);
 }
-
-main();

@@ -1,4 +1,4 @@
-import { nearestCode, signalFromCode } from './calculator.js';
+import { matchesCode, nearestCode, signalFromCode } from './calculator.js';
 import { formatNumber } from './numbers.js';
 
 function element(name, attributes, content) {
@@ -51,12 +51,14 @@ export function createCurve(useCode) {
                 fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }),
             element('circle', { cx: px, cy: py, r: 6, fill: 'var(--ink)', stroke: 'var(--paper)', 'stroke-width': 2 })
         );
-        const approximate = Math.abs(signalFromCode(nearestCode(signal)) - signal) > 1e-12;
-        signalLabel.textContent = Number((signal * 100).toPrecision(6)) + '% · ' +
-            (approximate ? 'nearest ' : '') + 'code ' + nearestCode(signal);
+        const nearest = nearestCode(signal);
+        signalLabel.textContent = Number((signal * 100).toPrecision(6)) + '% HLG';
+        if (data.showCodes) {
+            signalLabel.textContent += (matchesCode(signal, nearest) ? ' · code ' : ' · nearest code ') + nearest;
+        }
         nitsLabel.textContent = formatNumber(luminance, 2) + ' nits';
         actions.hidden = selectedCode === null;
-        container.setAttribute('aria-valuenow', nearestCode(signal));
+        container.setAttribute('aria-valuenow', nearest);
         container.setAttribute('aria-valuetext', signalLabel.textContent + ', ' + nitsLabel.textContent);
     }
 
