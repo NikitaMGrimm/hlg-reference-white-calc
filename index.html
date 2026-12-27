@@ -2,229 +2,193 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#122d3b">
     <title>HLG Reference EOTF Luminance Calculator</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <h1>HLG Reference EOTF Calculator</h1>
-        <p class="page-info">Calculate the rendered luminance of an achromatic HLG signal for a nominal HLG display peak and viewing surround.</p>
-
-        <div class="output-area">
-        <div class="results" id="resultsSection" aria-live="polite" data-stable-layout>
-            <h2>Results</h2>
-            <table class="results-table">
-                <tbody>
-                    <tr>
-                        <th id="resultSignalLabel">Evaluated HLG Signal</th>
-                        <td id="resultHLGSignalUsed"></td>
-                    </tr>
-                    <tr>
-                        <th>Surround Luminance (L<sub>S</sub>)</th>
-                        <td id="resultSurroundLuminance"></td>
-                    </tr>
-                    <tr id="blackLevelLiftResultRow">
-                        <th>Black Level Lift (β)</th>
-                        <td id="resultBlackLiftValue"></td>
-                    </tr>
-                    <tr>
-                        <th>Peak L<sub>W</sub> Adjusted Gamma (Base)</th>
-                        <td id="resultDisplayBaseGamma"></td>
-                    </tr>
-                    <tr>
-                        <th>Surround Gamma Factor (EBU R 167)</th>
-                        <td id="resultSurroundGammaFactor"></td>
-                    </tr>
-                    <tr>
-                        <th>Effective System Gamma</th>
-                        <td id="resultEffectiveGamma"></td>
-                    </tr>
-                    <tr id="luminanceAt109Row" hidden>
-                        <th>Luminance at Code 1019 (≈109.018% HLG)</th>
-                        <td id="resultLuminanceAt109" class="highlight-value"></td>
-                    </tr>
-                    <tr>
-                        <th id="resultMainLabel">HDR Reference White Luminance (75% HLG)</th>
-                        <td id="resultSignalLuminance" class="highlight-value"></td>
-                    </tr>
-                </tbody>
-            </table>
-            <div id="messageArea" class="message-area" aria-label="Calculation status"></div>
+<header>
+    <div class="bar">
+        <svg class="logo" viewBox="0 0 42 42" aria-hidden="true">
+            <rect width="42" height="42" rx="10" fill="#87e0cb"/>
+            <path d="M8 9v24h26M8 32c15-1 22-6 25-24" fill="none" stroke="#103741" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="27" cy="24" r="3.6" fill="#103741" stroke="#87e0cb" stroke-width="1.5"/>
+        </svg>
+        <h1>HLG luminance calculator</h1>
+        <div class="actions">
+            <button type="button" id="reset" title="Reset to reference conditions">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>
+                <span>Reset</span>
+            </button>
+            <button type="button" id="copyLink">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M17 12l2-2a4 4 0 0 0-6-6l-3 3"/></svg>
+                <span>Copy link</span>
+            </button>
         </div>
-        </div>
+    </div>
+</header>
+<div id="shareStatus" role="status"></div>
+<div class="fallback" hidden>
+    <label for="shareUrl">Select and copy this link</label>
+    <input id="shareUrl" type="text" readonly autocomplete="off">
+</div>
+<noscript>Enable JavaScript to calculate HLG luminance.</noscript>
+<main>
+    <div class="controls">
+        <section class="card mode">
+            <h2>Calculate</h2>
+            <div class="switch" role="group" aria-label="Calculate">
+                <button type="button" data-mode="luminance" aria-pressed="true">Luminance</button>
+                <button type="button" data-mode="signal" aria-pressed="false">HLG signal</button>
+                <button type="button" data-mode="peak" aria-pressed="false">Display peak</button>
+            </div>
+        </section>
 
-        <div id="basicSettings" class="tab-content">
-            <h2>Display</h2>
-            <div class="input-group">
-                <div>
-                    <label for="peakNits">Nominal HLG Peak Luminance (L<sub>W</sub>, cd/m²)</label>
-                     <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Enter the measured achromatic luminance produced by a nominal 100% HLG signal in the exact display mode and window size being modeled.
-
-Do not substitute an advertised HDR peak, EDID/CTA maximum, Windows HDR Calibration maximum, or PQ review measurement unless it has been verified to equal the display's nominal 100% HLG output.
-
-For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not the brighter 109% output.
-                        </span>
-                    </span>
+        <section class="card values">
+            <h2>Signal &amp; display</h2>
+            <div id="targetGroup" hidden>
+                <label for="targetNits">Target luminance <span>cd/m²</span></label>
+                <input type="number" id="targetNits" min="0" step="any" data-step-delta="1" value="203.152146" autocomplete="off">
+            </div>
+            <div id="signalGroup">
+                <div class="pair">
+                    <div>
+                        <label for="hlgSignalLevel">HLG signal <span>%</span></label>
+                        <input type="number" id="hlgSignalLevel" min="-6.8493150684931505" max="109.01826484018265" step="any" data-step-delta="0.1" value="75" autocomplete="off">
+                    </div>
+                    <div>
+                        <label for="codeValue">10-bit code <span id="codeHint">4–1019</span></label>
+                        <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off">
+                    </div>
                 </div>
-                <div class="input-field-container">
+                <div class="quick" role="group" aria-label="Signal shortcuts">
+                    <button type="button" data-code="64">0%</button>
+                    <button type="button" data-code="502">50%</button>
+                    <button type="button" data-code="721">75%</button>
+                    <button type="button" data-code="940">100%</button>
+                    <button type="button" data-code="1019">Max</button>
+                </div>
+                <p id="quantization" class="note" hidden></p>
+            </div>
+            <div class="pair">
+                <div id="peakGroup">
+                    <label for="peakNits">Nominal peak <span>cd/m²</span></label>
                     <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off">
                 </div>
-            </div>
-
-            <h2>Viewing Environment</h2>
-            <div class="radio-group">
-                <span>
-                    <input type="radio" id="envLux" name="envType" value="lux" autocomplete="off">
-                    <label for="envLux">Room Lux &amp; Reflectivity</label>
-                </span>
-                <span>
-                    <input type="radio" id="envNits" name="envType" value="nits" checked autocomplete="off">
-                    <label for="envNits">Surround Luminance Directly</label>
-                </span>
-            </div>
-
-            <div class="environment-inputs">
-            <div id="luxInputs" class="input-group" hidden>
                 <div>
-                    <label for="roomLux">Room Illuminance (Lux)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
-- Office (Sunny Day): 130 Lux
-- Office (Cloudy Day): 75 Lux
-- Edit Suite: 50 Lux
-- Grading Suite: 25 Lux
-- Prod. Gallery/Dark Grading: 3 Lux
-(Perpendicular to the monitor surface)
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="roomLux" min="0" data-exclusive-min step="any" data-step-delta="1" value="25" autocomplete="off">
-                </div>
-            </div>
-            <div id="luxReflectivityInput" class="input-group" hidden>
-                 <div>
-                    <label for="reflectivity">Surround Reflectivity (0 &lt; ρ ≤ 1)</label>
-                     <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Common Reflectivity Estimates:
-- Fresh Matte White Wall: ~0.8 to 0.9
-- Light Grey / Off-White Wall: ~0.6 to 0.7
-- ITU-R BT.2408-9 Table 5 assumes approximately 0.6 for light-coloured walls.
-- This estimate uses Ls = illuminance × reflectivity / π and assumes a diffuse Lambertian surround.
-- 18% Grey Card: 0.18
-- Darker surfaces have lower values.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="reflectivity" min="0" data-exclusive-min max="1" step="any" data-step-delta="0.01" value="0.6" autocomplete="off">
-                </div>
-            </div>
-
-            <div id="nitsInput" class="input-group">
-                <div>
-                    <label for="ambientNits">Surround Luminance (cd/m² or nits)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Typical Values (ITU-R BT.2408-9 Table 5):
-- Office (Sunny Day): 25 cd/m²
-- Office (Cloudy Day): 15 cd/m²
-- Edit Suite: 10 cd/m²
-- Grading Suite: 5 cd/m²
-- Prod. Gallery/Dark Grading: 0.5 cd/m²
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                     <input type="number" id="ambientNits" min="0" data-exclusive-min step="any" data-step-delta="0.5" value="5" autocomplete="off">
-                </div>
-            </div>
-            </div>
-
-        </div>
-
-        <details class="advanced-settings-disclosure">
-            <summary>Advanced Settings</summary>
-            <div id="advancedSettings" class="tab-content">
-            <div class="input-group">
-                 <div>
-                    <label for="hlgSignalLevel">HLG Signal Level to Evaluate (%)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">ITU-R BT.2408-9 identifies 75% HLG as the nominal HDR Reference White signal.
-
-A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation. The reference default is 75%.
-
-The EBU R 103 10-bit total video range runs from code 4 to 1019. Enter -6.8493150684931505% or 109.01826484018265% to evaluate those endpoints. Code 64 maps to 0% and code 940 to 100%. The black-lift calculation retains negative signals for PLUGE evaluation.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="-6.8493150684931505" max="109.01826484018265" step="any" data-step-delta="0.1" value="75" autocomplete="off">
-                </div>
-            </div>
-
-            <div id="blackLevelInputGroup" class="input-group">
-                <div>
-                    <label for="blackLevelNits">Black Level Luminance (L<sub>B</sub>, cd/m²)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Enter the measured minimum visible display luminance in the viewing conditions being modeled.
-
-BT.2100 references PLUGE alignment for determining L<sub>B</sub>. A value of 0 uses the idealized reference calculation with no black-level lift and is the reference default.
-
-The published low-light β expression reproduces L<sub>B</sub> only while β ≤ 0.5. The calculator rejects larger black levels instead of silently applying the wrong inverse-OETF branch.
-                        </span>
-                    </span>
-                </div>
-                <div class="input-field-container">
+                    <label for="blackLevelNits">Black level <span>cd/m²</span></label>
                     <input type="number" id="blackLevelNits" min="0" step="any" data-step-delta="0.0001" value="0" autocomplete="off">
                 </div>
             </div>
+            <p class="note" id="peakHelp">Use the measured peak at 100% HLG in this display mode.</p>
+        </section>
 
-            <div class="input-group advanced-option">
-                <div>
-                    <input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">
-                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Luminance at Code 1019 (≈109.018% HLG)</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Shows the EBU R 103 10-bit total-range maximum using the current peak, black level and system gamma. The calculation uses (1019−64)/(940−64) for the signal conventionally called 109%.
-                        </span>
-                    </span>
-                </div>
+        <section class="card environment">
+            <h2>Viewing environment</h2>
+            <label for="preset">Surround preset</label>
+            <select id="preset" autocomplete="off">
+                <option value="custom">Custom</option>
+                <option value="5" selected>Reference studio · 5 cd/m²</option>
+                <option value="0.5">Dark grading suite · 0.5 cd/m²</option>
+                <option value="10">Edit suite · 10 cd/m²</option>
+                <option value="15">Office, cloudy · 15 cd/m²</option>
+                <option value="25">Office, sunny · 25 cd/m²</option>
+            </select>
+            <div class="radio-group">
+                <label><input type="radio" id="envNits" name="envType" value="nits" checked autocomplete="off">Direct luminance</label>
+                <label><input type="radio" id="envLux" name="envType" value="lux" autocomplete="off">Estimate from lux</label>
             </div>
+            <div id="nitsInput">
+                <label for="ambientNits">Surround luminance <span>cd/m²</span></label>
+                <input type="number" id="ambientNits" min="0" data-exclusive-min step="any" data-step-delta="0.5" value="5" autocomplete="off">
+            </div>
+            <div id="luxInputs" hidden>
+                <div class="pair">
+                    <div>
+                        <label for="roomLux">Illuminance <span>lux</span></label>
+                        <input type="number" id="roomLux" min="0" data-exclusive-min step="any" data-step-delta="1" value="25" autocomplete="off">
+                    </div>
+                    <div>
+                        <label for="reflectivity">Reflectivity <span>0 &lt; ρ ≤ 1</span></label>
+                        <input type="number" id="reflectivity" min="0" data-exclusive-min max="1" step="any" data-step-delta="0.01" value="0.6" autocomplete="off">
+                    </div>
+                </div>
+                <p class="note">Diffuse surround estimate = lux × reflectivity / π. Use 0.6 for light-coloured walls as a starting point.</p>
+            </div>
+        </section>
 
-            <div class="input-group advanced-option">
-                <div>
-                    <input type="checkbox" id="forceExtendedGamma" autocomplete="off">
-                    <label class="checkbox-label" for="forceExtendedGamma">Force Extended Gamma Formula Always</label>
-                    <span class="tooltip-container">
-                        <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">ITU-R BT.2100-3 Note 5f specifies a piecewise function for System Gamma based on Display Peak Luminance: one formula for the 400-2000 cd/m² range and an 'extended' formula for values outside this range.
-Enabling this option forces the continuous 'extended' formula (γ = 1.2 × κ^(log2(Lw/1000))) across all peak luminance values. Strict mode follows the published range selection; because the two formulas are not exactly equal, small jumps at 400 and 2000 cd/m² are expected. The forced extended mode avoids those jumps but deviates from the strict range recommendation.
-                        </span>
-                    </span>
-                </div>
-                <figure id="extendedGammaComparisonImage" class="comparison-figure" hidden>
-                    <img class="comparison-image" src="extended_gamma_formula_comparison.svg" alt="HLG base gamma chart comparing the BT.2100 strict piecewise rule with the forced extended formula. The logarithmic peak-luminance axis spans 100 to 10,000 cd/m² and shows the one-sided discontinuities at 400 and 2,000 cd/m².">
-                    <figcaption>The strict rule uses the standard formula from 400 through 2,000 cd/m² and the extended formula outside that interval. Open and filled markers show the one-sided values at both discontinuities.</figcaption>
-                </figure>
-            </div>
-            </div>
+        <details class="card advanced" id="advanced">
+            <summary>Advanced settings</summary>
+            <label><input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">Show luminance at code 1019</label>
+            <label><input type="checkbox" id="forceExtendedGamma" autocomplete="off">Use extended gamma at every peak</label>
+            <p class="note">BT.2100 uses its standard formula from 400 through 2,000 cd/m². The extended formula is continuous across these boundaries.</p>
         </details>
-
-        <div class="footer">
-            <p>Based on ITU-R BT.2100-3, BT.2390-12, BT.2408-9, EBU R 167 v1.1, and EBU R 103.</p>
-            <p><a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc/tree/main" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
-        </div>
     </div>
 
-    <script type="module" src="app.js"></script>
-
+    <div class="outputs">
+        <section class="card result" id="resultsSection" aria-live="polite">
+            <h2 id="resultMainLabel">HDR reference white</h2>
+            <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">cd/m²</span></div>
+            <div id="resultContext"></div>
+            <div id="peakChoices" class="quick" hidden></div>
+            <div id="messageArea"></div>
+        </section>
+        <section class="card graph">
+            <div class="graph-header">
+                <h2>HLG EOTF</h2>
+                <div class="switch" role="group" aria-label="Luminance scale">
+                    <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
+                    <button type="button" data-scale="log" aria-pressed="false">Log</button>
+                </div>
+            </div>
+            <div class="axis-title">Luminance · cd/m²</div>
+            <div id="curve" role="slider" tabindex="0" aria-label="Inspect 10-bit HLG code" aria-valuemin="4" aria-valuemax="1019" aria-valuenow="721" aria-describedby="graphHelp">
+                <svg id="plot" aria-hidden="true"></svg>
+            </div>
+            <div class="axis-title x-axis">HLG signal (%)</div>
+            <div class="probe">
+                <div><span class="dot"></span><span id="probeSignal">—</span></div>
+                <strong id="probeNits">—</strong>
+            </div>
+            <p class="note" id="graphHelp">Tap or drag across the curve, or use the arrow keys to inspect codes.</p>
+            <div class="probe-actions" hidden>
+                <button type="button" id="usePoint">Use this code</button>
+                <button type="button" id="clearPoint">Back to result</button>
+            </div>
+        </section>
+        <section class="card details">
+            <h2>Calculation details</h2>
+            <dl>
+                <div><dt>HLG signal</dt><dd id="resultHLGSignalUsed"></dd></div>
+                <div><dt>Nearest 10-bit code</dt><dd id="resultCode"></dd></div>
+                <div><dt>Luminance at nearest code</dt><dd id="resultCodeNits"></dd></div>
+                <div><dt>Nominal peak</dt><dd id="resultPeak"></dd></div>
+                <div><dt>Surround luminance</dt><dd id="resultSurroundLuminance"></dd></div>
+                <div><dt>Black lift β</dt><dd id="resultBlackLiftValue"></dd></div>
+                <div><dt>Base gamma</dt><dd id="resultDisplayBaseGamma"></dd></div>
+                <div><dt>Surround factor</dt><dd id="resultSurroundGammaFactor"></dd></div>
+                <div><dt>Effective gamma</dt><dd id="resultEffectiveGamma"></dd></div>
+                <div id="luminanceAt109Row" hidden><dt>Code 1019 · ≈109.018%</dt><dd id="resultLuminanceAt109"></dd></div>
+            </dl>
+        </section>
+        <figure id="extendedGammaComparisonImage" class="card comparison" hidden>
+            <img src="extended_gamma_formula_comparison.svg" alt="Base gamma on the strict and continuous curves for 100 to 10,000 cd/m². Open and filled markers show the jumps at 400 and 2,000 cd/m².">
+            <figcaption class="note">Extended gamma stays continuous through the two changes in the standard formula.</figcaption>
+        </figure>
+    </div>
+    <details class="card guide">
+        <summary>Measurement and signal guide</summary>
+        <p>Use an achromatic HLG signal. Measure the 100% patch using the display mode and window size you want to model. Advertised HDR peaks, PQ measurements and calibration metadata can differ. In 1000ext mode, enter 1000 for the nominal peak.</p>
+        <p>A 75% HLG signal (code 721) represents nominal HDR Reference White. Code 64 is black and 940 is nominal peak. Codes 4–1019 span -6.8493150684931505% to 109.01826484018265%. A custom signal gives its rendered luminance, not a paper-white recommendation for PQ or SDR.</p>
+        <p>Measure black under the same viewing conditions, preferably with a PLUGE test signal. Sub-black signals reach the black-lift stage. The low-light formula requires β ≤ 0.5.</p>
+        <p>Direct surround measurement is preferable. Presets use the approximate luminances in ITU-R BT.2408-9 Table 5. For a lux estimate, measure perpendicular to the screen. A matte white wall often reflects about 0.8–0.9 and an 18% grey card reflects 0.18.</p>
+    </details>
+</main>
+<footer>
+    <span>ITU-R BT.2100-3 · BT.2390-12 · BT.2408-9 · EBU R 167 &amp; R 103</span>
+    <a href="https://github.com/NikitaMGrimm/hlg-reference-white-calc">Source on GitHub ↗</a>
+</footer>
+<script type="module" src="app.js"></script>
 </body>
 </html>

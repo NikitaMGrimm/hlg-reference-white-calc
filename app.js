@@ -1,594 +1,385 @@
-import {
-    HLG_EXTENDED_RANGE_SIGNAL,
-    calculateBlackLevelLift,
-    calculateSignalLuminance,
-    calculateSurroundLuminance,
-    calculateSystemGamma
-} from './hlg.js';
+import { calculateSurroundLuminance, HLG_EXTENDED_RANGE_SIGNAL } from './hlg.js';
+import { displayModel, nearestCode, signalFromCode, solvePeaks, solveSignal } from './calculator.js';
 import { formatNumber, numberBounds, parseMeasurement, steppedValue } from './numbers.js';
+import { createCurve } from './curve.js';
 
-const PLACEHOLDER = '—';
-const byId = (id) => document.getElementById(id);
+const byId = id => document.getElementById(id);
+const peak = byId('peakNits');
+const black = byId('blackLevelNits');
+const percent = byId('hlgSignalLevel');
+const code = byId('codeValue');
+const target = byId('targetNits');
+const ambient = byId('ambientNits');
+const lux = byId('roomLux');
+const reflectivity = byId('reflectivity');
+const envLux = byId('envLux');
+const envNits = byId('envNits');
+const preset = byId('preset');
+const extended = byId('forceExtendedGamma');
+const showMax = byId('showExtendedRangeLuminance');
+const choices = byId('peakChoices');
+const message = byId('messageArea');
+const copy = byId('copyLink');
+const inputs = [...document.querySelectorAll('input[type=number]')];
+const nits = n => formatNumber(n, 2) + ' cd/m²';
+const signalText = s => Number((100 * s).toPrecision(8)) + '%';
+let mode = 'luminance';
+let codeEntry = false;
+let logarithmic = false;
+let peakIndex = 0;
+let result = null;
+const updateCurve = createCurve((value, solvedPeak) => {
+    mode = 'luminance';
+    peak.value = solvedPeak;
+    setCode(value);
+    update();
+    byId('resultsSection').scrollIntoView({ block: 'nearest' });
+});
 
-const NUMBER_CONTROL_STYLES = `
-.number-control{display:flex;align-items:stretch;width:100%;min-width:0}
-.number-stepper{display:flex;flex:0 0 22px;flex-direction:column;min-height:0;margin-right:-1px}
-.number-step{flex:1 1 50%;min-height:0;margin:0;padding:0;border:1px solid var(--line,#84919a);border-radius:0;background:var(--paper,#f5f5f5);color:var(--muted,#5f6b73);cursor:pointer;font:700 10px/1 Arial,sans-serif}
-.number-step:first-child{border-radius:2px 0 0 0}
-.number-step:last-child{border-top:0;border-radius:0 0 0 2px}
-.number-step:hover:not(:disabled){background:var(--canvas,#e7e9ea);color:var(--ink,#26333d)}
-.number-step:focus-visible{position:relative;z-index:1;outline:2px dotted currentColor;outline-offset:1px}
-.number-step:disabled{cursor:not-allowed;opacity:.42}
-.number-step-icon{display:block;width:8px;height:14px;margin:auto;fill:currentColor;pointer-events:none}
-.number-step[data-number-step=down] .number-step-icon{transform:rotate(180deg)}
-.number-control>input[type=number]{flex:1 1 auto;min-width:0;width:auto}
-.number-control>input[type=number]{-moz-appearance:textfield}
-.number-control>input[type=number]::-webkit-inner-spin-button,
-.number-control>input[type=number]::-webkit-outer-spin-button{margin:0;-webkit-appearance:none}
-.parenthetical{display:inline-block!important;white-space:nowrap}
-`;
-
-function ensureCalculatorEnhancementStyles() {
-    if (document.querySelector('style[data-calculator-enhancements]')) {
-        return;
+function addStepper(input) {
+    const group = document.createElement('div');
+    group.className = 'number-control';
+    input.before(group);
+    const label = input.labels[0].firstChild.textContent.trim();
+    function step(direction) {
+        const next = steppedValue(input, direction);
+        if (next === null) return;
+        input.value = next;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
     }
-
-    const style = document.createElement('style');
-    style.dataset.calculatorEnhancements = '';
-    style.textContent = NUMBER_CONTROL_STYLES;
-    document.head.append(style);
-}
-
-function getInputLabel(input) {
-    const label = input.id
-        ? [...document.querySelectorAll('label')].find((candidate) => candidate.htmlFor === input.id)
-        : input.closest('label');
-    const labelCopy = label?.cloneNode(true);
-    labelCopy?.querySelectorAll('.tooltip-container, .tooltip-text').forEach((tooltip) => tooltip.remove());
-    const text = labelCopy?.textContent?.replace(/\s+/g, ' ').trim();
-    return text || 'value';
-}
-
-function updateNumberControlState(input = null) {
-    const controls = input
-        ? [input.closest('.number-control')]
-        : [...document.querySelectorAll('.number-control')];
-
-    controls.forEach((control) => {
-        if (!control) {
-            return;
-        }
-
-        const numberInput = control.querySelector('input[type="number"]');
-        if (!numberInput) {
-            return;
-        }
-
-        const stepButtons = control.querySelectorAll('.number-step');
-
-        stepButtons.forEach((button) => {
-            const direction = button.dataset.numberStep === 'up' ? 1 : -1;
-            button.disabled = numberInput.disabled || steppedValue(numberInput, direction) === null;
-        });
-    });
-}
-
-function initializeNumberControls() {
-    ensureCalculatorEnhancementStyles();
-
-    document.querySelectorAll('input[type="number"]').forEach((input) => {
-        if (input.closest('.number-control')) {
-            return;
-        }
-
-        const control = document.createElement('span');
-        control.className = 'number-control';
-        input.parentNode.insertBefore(control, input);
-        control.append(input);
-
-        const stepper = document.createElement('span');
-        stepper.className = 'number-stepper';
-        stepper.setAttribute('aria-label', `${getInputLabel(input)} controls`);
-
-        function step(direction) {
-            const next = steppedValue(input, direction);
-            if (input.disabled || next === null) {
-                return;
-            }
-            input.value = String(next);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-
-        input.addEventListener('keydown', (event) => {
-            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                event.preventDefault();
-                step(event.key === 'ArrowUp' ? 1 : -1);
-            }
-        });
-
-        const makeStepButton = (direction, action) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'number-step';
-            button.dataset.numberStep = direction;
-            button.setAttribute('aria-label', `${action} ${getInputLabel(input)}`);
-
-            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            icon.classList.add('number-step-icon');
-            icon.setAttribute('viewBox', '0 0 8 14');
-            icon.setAttribute('aria-hidden', 'true');
-            icon.setAttribute('focusable', 'false');
-
-            const iconShape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            iconShape.setAttribute('d', 'M1 9 4 5 7 9Z');
-            icon.append(iconShape);
-            button.append(icon);
-            button.addEventListener('click', () => step(direction === 'up' ? 1 : -1));
-            return button;
-        };
-
-        stepper.append(
-            makeStepButton('up', 'Increase'),
-            makeStepButton('down', 'Decrease')
-        );
-        control.prepend(stepper);
-
-        input.addEventListener('input', () => updateNumberControlState(input));
-        input.addEventListener('change', () => updateNumberControlState(input));
-        updateNumberControlState(input);
-    });
-}
-
-function wrapTrailingParentheticals() {
-    const targets = document.querySelectorAll(
-        'label, th, td, dd, legend, span, p.page-info, p.scope-note, p.info, p.lede, p.intro'
-    );
-
-    targets.forEach((target) => {
-        if (
-            target.classList.contains('parenthetical') ||
-            target.closest('.tooltip-container, .tooltip-text, .number-control, button, script, style') ||
-            target.querySelector('.parenthetical')
-        ) {
-            return;
-        }
-
-        const textNodes = [];
-        const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        let visibleText = '';
-
-        while (node) {
-            const excluded = node.parentElement?.closest(
-                '.tooltip-container, .tooltip-text, button, script, style'
-            );
-            if (!excluded) {
-                const start = visibleText.length;
-                visibleText += node.nodeValue;
-                textNodes.push({ node, start, end: visibleText.length });
-            }
-            node = walker.nextNode();
-        }
-
-        const match = visibleText.match(/(\([^()\r\n]*\))\s*$/);
-        if (!match) {
-            return;
-        }
-
-        const startIndex = match.index;
-        const endIndex = startIndex + match[1].length;
-        const startPoint = textNodes.find(({ start, end }) => startIndex >= start && startIndex < end);
-        const endPoint = textNodes.find(({ start, end }) => endIndex > start && endIndex <= end);
-        if (!startPoint || !endPoint) {
-            return;
-        }
-
-        const range = document.createRange();
-        range.setStart(startPoint.node, startIndex - startPoint.start);
-        range.setEnd(endPoint.node, endIndex - endPoint.start);
-
-        const wrapper = document.createElement('span');
-        wrapper.className = 'parenthetical';
-        try {
-            range.surroundContents(wrapper);
-        } catch {
-            // Leave unusual nested markup untouched rather than changing its structure.
-        }
-    });
-}
-
-const ui = {
-    envLux: byId('envLux'),
-    envNits: byId('envNits'),
-    luxInputs: byId('luxInputs'),
-    reflectivityGroup: byId('luxReflectivityInput'),
-    nitsInput: byId('nitsInput'),
-    roomLux: byId('roomLux'),
-    reflectivity: byId('reflectivity'),
-    ambientNits: byId('ambientNits'),
-    peakNits: byId('peakNits'),
-    signalLevel: byId('hlgSignalLevel'),
-    blackNits: byId('blackLevelNits'),
-    forceExtendedGamma: byId('forceExtendedGamma'),
-    gammaComparison: byId('extendedGammaComparisonImage'),
-    showExtendedRange: byId('showExtendedRangeLuminance'),
-    extendedRangeRow: byId('luminanceAt109Row'),
-    messages: byId('messageArea'),
-    results: byId('resultsSection'),
-    resultSignalLabel: byId('resultSignalLabel'),
-    resultMainLabel: byId('resultMainLabel'),
-    resultSignal: byId('resultHLGSignalUsed'),
-    resultSurround: byId('resultSurroundLuminance'),
-    resultBeta: byId('resultBlackLiftValue'),
-    resultSurroundFactor: byId('resultSurroundGammaFactor'),
-    resultBaseGamma: byId('resultDisplayBaseGamma'),
-    resultGamma: byId('resultEffectiveGamma'),
-    resultExtended: byId('resultLuminanceAt109'),
-    resultLuminance: byId('resultSignalLuminance')
-};
-
-const numericInputs = [
-    ui.roomLux,
-    ui.reflectivity,
-    ui.ambientNits,
-    ui.peakNits,
-    ui.signalLevel,
-    ui.blackNits
-];
-
-const resultCells = [
-    ui.resultSignal,
-    ui.resultSurround,
-    ui.resultBeta,
-    ui.resultSurroundFactor,
-    ui.resultBaseGamma,
-    ui.resultGamma,
-    ui.resultExtended,
-    ui.resultLuminance
-];
-const resultMirrors = [...document.querySelectorAll('[data-result-mirror]')];
-const stableResultsLayout = ui.results.hasAttribute('data-stable-layout');
-
-function warningSummary(count) {
-    return `${count} warning${count === 1 ? '' : 's'} — check highlighted field${count === 1 ? '' : 's'}`;
-}
-
-function addMessage(text, type = 'error') {
-    const existingMessage = ui.messages.querySelector('.message');
-    if (existingMessage) {
-        const messages = JSON.parse(existingMessage.dataset.messages);
-        messages.push(text);
-        const combinedText = messages.join(' · ');
-        existingMessage.dataset.messages = JSON.stringify(messages);
-        existingMessage.textContent = type === 'warning'
-            ? warningSummary(messages.length)
-            : combinedText;
-        existingMessage.title = combinedText;
-        existingMessage.setAttribute('aria-label', combinedText);
-        if (type === 'error') {
-            existingMessage.className = 'message error';
-            existingMessage.setAttribute('role', 'alert');
-        }
-        return;
+    function button(direction) {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.className = 'step';
+        element.textContent = direction > 0 ? '+' : '−';
+        element.setAttribute('aria-label', (direction > 0 ? 'Increase ' : 'Decrease ') + label);
+        element.addEventListener('click', () => step(direction));
+        return element;
     }
-
-    const message = document.createElement('div');
-    message.className = `message ${type}`;
-    message.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    message.dataset.messages = JSON.stringify([text]);
-    message.textContent = type === 'warning' ? warningSummary(1) : text;
-    message.title = text;
-    message.setAttribute('aria-label', text);
-    ui.messages.append(message);
-}
-
-function resetOutput() {
-    ui.messages.replaceChildren();
-    numericInputs.forEach((input) => {
-        input.classList.remove('input-error', 'input-warning');
-        input.setAttribute('aria-invalid', 'false');
-        input.setCustomValidity('');
-        const inputGroup = input.closest('.input-group');
-        if (inputGroup) {
-            inputGroup.classList.remove('has-error', 'has-warning');
-            delete inputGroup.dataset.validationMessage;
-        }
-        if (input.dataset.warningMessage) {
-            delete input.dataset.warningMessage;
-            input.removeAttribute('title');
+    group.append(button(-1), input, button(1));
+    input.addEventListener('keydown', event => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            step(event.key === 'ArrowUp' ? 1 : -1);
         }
     });
-    resultCells.forEach((cell) => {
-        cell.textContent = PLACEHOLDER;
-    });
-    resultMirrors.forEach((mirror) => {
-        mirror.textContent = PLACEHOLDER;
-    });
-
-    ui.resultSignalLabel.textContent = 'Evaluated HLG Signal';
-    ui.resultMainLabel.textContent = 'HDR Reference White Luminance (75% HLG)';
-    wrapTrailingParentheticals();
-    ui.extendedRangeRow.hidden = !stableResultsLayout;
-    ui.results.hidden = !stableResultsLayout;
 }
 
-function failInput(input, message) {
-    input.classList.add('input-error');
+function fail(input, text) {
+    input.setCustomValidity(text);
     input.setAttribute('aria-invalid', 'true');
-    input.setCustomValidity(message);
-    const inputGroup = input.closest('.input-group');
-    if (inputGroup) {
-        inputGroup.classList.add('has-error');
-        inputGroup.dataset.validationMessage = message;
-    }
-    addMessage(message);
-    return null;
+    input.setAttribute('aria-describedby', 'messageArea');
+    throw new RangeError(text);
 }
 
-function readNumber(input, label) {
-    const { min, max, exclusiveMin } = numberBounds(input);
+function read(input) {
+    const label = input.labels[0].firstChild.textContent.trim();
     const value = parseMeasurement(input.value);
-
-    if (!Number.isFinite(value)) {
-        return failInput(input, `${label} must be a number within the supported range.`);
+    const { min, max, exclusiveMin } = numberBounds(input);
+    if (!Number.isFinite(value)) fail(input, 'Enter a finite value for ' + label.toLowerCase() + '.');
+    if (value < min || (exclusiveMin && value === min)) {
+        fail(input, label + ' must be ' + (exclusiveMin ? 'greater than ' : 'at least ') + min + '.');
     }
-    if ((exclusiveMin && value <= min) || (!exclusiveMin && value < min)) {
-        const relation = exclusiveMin ? 'greater than' : 'at least';
-        return failInput(input, `${label} must be ${relation} ${min}.`);
-    }
-    if (value > max) {
-        return failInput(input, `${label} must not exceed ${max}.`);
-    }
-
+    if (value > max) fail(input, label + ' must not exceed ' + max + '.');
+    if (input === code && !Number.isInteger(value)) fail(code, 'Enter a whole 10-bit code from 4 to 1019.');
     return value;
 }
 
-function formatPercent(value) {
-    return Object.is(value, -0) ? '0' : value.toString();
+function syncPercent() {
+    codeEntry = true;
+    const value = code.valueAsNumber;
+    percent.value = Number.isInteger(value) && value >= 4 && value <= 1019
+        ? 100 * (value - 64) / 876 : '';
 }
 
-function syncEnvironmentMode() {
-    const useLux = ui.envLux.checked;
-    ui.luxInputs.hidden = !useLux;
-    ui.reflectivityGroup.hidden = !useLux;
-    ui.nitsInput.hidden = useLux;
-    updateNumberControlState();
+function setCode(value) {
+    code.value = value;
+    syncPercent();
 }
 
-function readSurround() {
-    if (!ui.envLux.checked) {
-        const surroundNits = readNumber(ui.ambientNits, 'Ambient surround luminance');
-        return surroundNits === null
-            ? null
-            : { surroundNits, description: `${formatNumber(surroundNits, 3)} cd/m²` };
-    }
-
-    const roomLux = readNumber(ui.roomLux, 'Room illuminance');
-    const reflectivity = readNumber(ui.reflectivity, 'Surround reflectivity');
-
-    if (roomLux === null || reflectivity === null) {
-        return null;
-    }
-
-    const surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
-    if (surroundNits === 0) {
-        return failInput(ui.roomLux, 'The estimated surround luminance is too small to represent.');
-    }
-    return {
-        surroundNits,
-        roomLux,
-        reflectivity,
-        description: `${formatNumber(surroundNits, 3)} cd/m²`
-    };
+function setPercent(value) {
+    codeEntry = false;
+    percent.value = value;
+    syncCode();
 }
 
-function readInputs() {
-    const peakNits = readNumber(ui.peakNits, 'Nominal peak luminance');
-    const signalPercent = readNumber(ui.signalLevel, 'HLG signal level');
-    const surround = readSurround();
-    const blackNits = readNumber(ui.blackNits, 'Black level luminance');
-
-    if (peakNits === null || signalPercent === null || surround === null || blackNits === null) {
-        return null;
-    }
-    if (signalPercent !== 0 && signalPercent / 100 === 0) {
-        return failInput(ui.signalLevel, 'The HLG signal is too small to represent as a fraction.');
-    }
-    if (blackNits >= peakNits) {
-        return failInput(
-            ui.blackNits,
-            'Black level luminance must be lower than nominal peak luminance.'
-        );
-    }
-
-    return {
-        peakNits,
-        signalPercent,
-        blackNits,
-        forceExtended: ui.forceExtendedGamma.checked,
-        showExtendedRange: ui.showExtendedRange.checked,
-        ...surround
-    };
+function syncCode() {
+    const value = parseMeasurement(percent.value);
+    code.value = Number.isFinite(value) && value >= Number(percent.min) && value <= Number(percent.max)
+        ? nearestCode(value / 100) : '';
 }
 
-function calculate(inputs) {
-    const gamma = calculateSystemGamma(
-        inputs.peakNits,
-        inputs.surroundNits,
-        inputs.forceExtended
-    );
-    const beta = calculateBlackLevelLift(
-        inputs.blackNits,
-        inputs.peakNits,
-        gamma.effectiveGamma
-    );
-    const luminance = calculateSignalLuminance(
-        inputs.signalPercent / 100,
-        inputs.peakNits,
-        gamma.effectiveGamma,
-        beta
-    );
-    let extendedLuminance = null;
-    if (inputs.showExtendedRange) {
-        // An optional super-white result can overflow while the selected signal fits.
-        try {
-            extendedLuminance = calculateSignalLuminance(
-                HLG_EXTENDED_RANGE_SIGNAL,
-                inputs.peakNits,
-                gamma.effectiveGamma,
-                beta
-            );
-        } catch (error) {
-            if (!(error instanceof RangeError)) {
-                throw error;
-            }
-        }
+function syncLayout() {
+    for (const button of document.querySelectorAll('[data-mode]')) {
+        button.setAttribute('aria-pressed', button.dataset.mode === mode);
     }
-
-    return { gamma, beta, luminance, extendedLuminance };
+    for (const button of document.querySelectorAll('[data-scale]')) {
+        button.setAttribute('aria-pressed', button.dataset.scale === (logarithmic ? 'log' : 'linear'));
+    }
+    byId('peakGroup').hidden = mode === 'peak';
+    byId('targetGroup').hidden = mode === 'luminance';
+    byId('signalGroup').hidden = mode === 'signal';
+    byId('peakHelp').textContent = mode === 'peak'
+        ? 'Searches 100–10,000 cd/m². Gamma changes can give multiple peaks or skip a target.'
+        : 'Use the measured peak at 100% HLG in this display mode.';
+    byId('nitsInput').hidden = envLux.checked;
+    byId('luxInputs').hidden = !envLux.checked;
+    const match = [...preset.options].find(option => Number(option.value) === ambient.valueAsNumber);
+    preset.value = envNits.checked && match ? match.value : 'custom';
+    byId('extendedGammaComparisonImage').hidden = !extended.checked;
+    byId('luminanceAt109Row').hidden = !showMax.checked;
+    for (const button of document.querySelectorAll('[data-code]')) {
+        button.setAttribute('aria-pressed', percent.valueAsNumber === 100 * (Number(button.dataset.code) - 64) / 876);
+    }
+    for (const input of inputs) {
+        input.setCustomValidity('');
+        input.setAttribute('aria-invalid', 'false');
+        input.removeAttribute('aria-describedby');
+        input.parentElement.firstChild.disabled = steppedValue(input, -1) === null;
+        input.parentElement.lastChild.disabled = steppedValue(input, 1) === null;
+    }
+    byId('codeHint').textContent = '4–1019';
+    byId('quantization').hidden = true;
+    document.querySelector('.fallback').hidden = true;
+    choices.replaceChildren();
+    choices.hidden = true;
+    message.textContent = '';
 }
 
-function renderResults(inputs, output) {
-    const signalLabel = formatPercent(inputs.signalPercent);
-    const isReferenceWhite = inputs.signalPercent === 75;
-
-    ui.resultSignalLabel.textContent = isReferenceWhite
-        ? 'Nominal HDR Reference White Signal'
-        : 'Evaluated HLG Signal';
-    ui.resultMainLabel.textContent = isReferenceWhite
-        ? 'HDR Reference White Luminance (75% HLG)'
-        : `Rendered Luminance at ${signalLabel}% HLG`;
-    ui.resultSignal.textContent = `${signalLabel}%`;
-    ui.resultSurround.textContent = inputs.description;
-    ui.resultBeta.textContent = formatNumber(output.beta, 6);
-    ui.resultBaseGamma.textContent = formatNumber(output.gamma.baseGamma, 4);
-    ui.resultSurroundFactor.textContent = `×${formatNumber(output.gamma.surroundFactor, 6)}`;
-    ui.resultGamma.textContent = formatNumber(output.gamma.effectiveGamma, 4);
-    ui.resultLuminance.textContent = `${formatNumber(output.luminance, 2)} cd/m²`;
-    resultMirrors.forEach((mirror) => {
-        mirror.textContent = formatNumber(output.luminance, 2);
-    });
-    wrapTrailingParentheticals();
-
-    if (inputs.showExtendedRange) {
-        ui.resultExtended.textContent = output.extendedLuminance === null
-            ? 'Out of range'
-            : `${formatNumber(output.extendedLuminance, 2)} cd/m²`;
-        ui.extendedRangeRow.hidden = false;
+function calculate() {
+    const surround = envLux.checked ? calculateSurroundLuminance(read(lux), read(reflectivity)) : read(ambient);
+    if (surround === 0) fail(lux, 'The estimated surround luminance is too small to represent.');
+    const blackNits = read(black);
+    const desired = mode === 'luminance' ? null : read(target);
+    let signal;
+    if (mode !== 'signal') {
+        signal = codeEntry ? signalFromCode(read(code)) : read(percent) / 100;
+        if (signal === 0 && percent.valueAsNumber !== 0) fail(percent, 'Signal too small to represent.');
     }
-
-    ui.results.hidden = false;
-    renderWarnings(inputs, isReferenceWhite);
+    let peaks;
+    if (mode === 'peak') {
+        peaks = solvePeaks(desired, signal, surround, blackNits, extended.checked);
+        if (!peaks[peakIndex]) peakIndex = 0;
+    } else {
+        peaks = [read(peak)];
+        peakIndex = 0;
+    }
+    const model = displayModel(peaks[peakIndex], surround, blackNits, extended.checked);
+    if (mode === 'signal') signal = solveSignal(desired, model);
+    return { signal, model, peaks, surround, luminance: model.luminance(signal) };
 }
 
-function warn(input, message) {
-    input.classList.add('input-warning');
-    input.dataset.warningMessage = message;
-    input.title = message;
-    const inputGroup = input.closest('.input-group');
-    if (inputGroup) {
-        inputGroup.classList.add('has-warning');
-        inputGroup.dataset.validationMessage = message;
-    }
-    addMessage(message, 'warning');
-}
-
-function renderWarnings(inputs, isReferenceWhite) {
-    if (!inputs.forceExtended && inputs.peakNits < 400) {
-        warn(ui.peakNits, 'Peak luminance is below 400 cd/m²; the BT.2100 extended-range gamma formula is in use.');
-    } else if (!inputs.forceExtended && inputs.peakNits > 2000) {
-        warn(ui.peakNits, 'Peak luminance is above 2000 cd/m²; the BT.2100 extended-range gamma formula is in use.');
-    }
-
-    if (!isReferenceWhite) {
-        warn(ui.signalLevel, '75% HLG is the nominal BT.2408 HDR Reference White signal; the selected signal is being evaluated instead.');
-    }
-    if (inputs.signalPercent < 0) {
-        warn(ui.signalLevel, 'The selected signal is sub-black headroom retained for PLUGE evaluation.');
-    } else if (inputs.signalPercent > 100) {
-        warn(ui.signalLevel, 'The selected signal is super-white headroom above the nominal 100% HLG range.');
-    }
-
-    if (inputs.roomLux !== undefined && inputs.roomLux < 2) {
-        warn(ui.roomLux, 'Very low room illuminance makes the surround result sensitive to measurement error.');
-    }
-    if (inputs.reflectivity !== undefined && inputs.reflectivity < 0.01) {
-        warn(ui.reflectivity, 'Very low surround reflectivity makes the luminance estimate sensitive to measurement error.');
-    }
-}
-
-function update() {
-    resetOutput();
-    const inputs = readInputs();
-    if (!inputs) {
-        return;
-    }
-
+function optionalNits(model, signal) {
     try {
-        renderResults(inputs, calculate(inputs));
+        return nits(model.luminance(signal));
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.startsWith('Black level') || message.startsWith('Black-level lift')) {
-            failInput(ui.blackNits, message);
-        } else {
-            addMessage(message);
-        }
+        if (!(error instanceof RangeError)) throw error;
+        return 'Out of range';
     }
 }
 
-function selectTab(button) {
-    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
-        const selected = tab === button;
-        tab.classList.toggle('active', selected);
-        tab.setAttribute('aria-pressed', String(selected));
-        byId(tab.dataset.tabTarget).hidden = !selected;
-    });
+function showResult({ signal, model, peaks, surround, luminance }) {
+    const nearest = nearestCode(signal);
+    const exactCode = Math.abs(signalFromCode(nearest) - signal) < 1e-12;
+    const nearestLuminance = optionalNits(model, signalFromCode(nearest));
+    const signalInfo = signalText(signal) + ' HLG · ' + (exactCode ? 'Code ' : 'Nearest code ') + nearest;
+    const label = mode === 'signal' ? 'Required HLG signal' : mode === 'peak' ? 'Required nominal peak'
+        : signal === 0.75 ? 'HDR reference white' : 'Rendered luminance';
+    byId('resultMainLabel').textContent = label;
+    byId('resultSignalLuminance').textContent = mode === 'signal'
+        ? Number((100 * signal).toPrecision(8)) : formatNumber(mode === 'peak' ? model.peak : luminance, 2);
+    byId('resultUnit').textContent = mode === 'signal' ? '% HLG' : 'cd/m²';
+    byId('resultContext').textContent = mode === 'signal'
+        ? 'Nearest code ' + nearest + ' renders ' + nearestLuminance
+        : signalInfo + (mode === 'peak' ? ' · ' + nits(luminance) : '');
+    if (peaks.length > 1) {
+        choices.hidden = false;
+        peaks.forEach((value, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = nits(value);
+            button.setAttribute('aria-pressed', index === peakIndex);
+            button.addEventListener('click', () => { peakIndex = index; update(); });
+            choices.append(button);
+        });
+    }
+    if (!exactCode && mode !== 'signal') {
+        byId('codeHint').textContent = 'nearest';
+        byId('quantization').hidden = false;
+        byId('quantization').textContent = 'Using the exact percentage. Code ' + nearest + ' renders ' + nearestLuminance + '.';
+    }
+    const notes = [];
+    if (peaks.length > 1) notes.push('Multiple peaks match. Select one to inspect its curve.');
+    if (mode === 'signal' && luminance === 0) notes.push('Several signals reach zero. Showing the upper clipping threshold.');
+    if (signal < 0) notes.push('Sub-black signal for PLUGE alignment.');
+    if (signal > 1) notes.push('Super-white output requires display headroom.');
+    if (!extended.checked && (model.peak < 400 || model.peak > 2000)) notes.push('Extended gamma applies at this peak.');
+    if (envLux.checked && (lux.valueAsNumber < 2 || reflectivity.valueAsNumber < 0.01)) {
+        notes.push('At low illuminance or reflectivity the estimate is sensitive to measurement error.');
+    }
+    message.textContent = notes.join(' ');
+    byId('resultHLGSignalUsed').textContent = signalText(signal);
+    byId('resultCode').textContent = nearest;
+    byId('resultCodeNits').textContent = nearestLuminance;
+    byId('resultPeak').textContent = nits(model.peak);
+    byId('resultSurroundLuminance').textContent = formatNumber(surround, 3) + ' cd/m²';
+    byId('resultBlackLiftValue').textContent = formatNumber(model.beta, 6);
+    byId('resultDisplayBaseGamma').textContent = formatNumber(model.gamma.baseGamma, 4);
+    byId('resultSurroundGammaFactor').textContent = '×' + formatNumber(model.gamma.surroundFactor, 6);
+    byId('resultEffectiveGamma').textContent = formatNumber(model.gamma.effectiveGamma, 4);
+    byId('resultLuminanceAt109').textContent = showMax.checked ? optionalNits(model, HLG_EXTENDED_RANGE_SIGNAL) : '—';
+    updateCurve({ signal, model, logarithmic });
 }
 
-function initializeTooltipDismissal() {
-    document.addEventListener('pointerdown', (event) => {
-        const activeTooltip = document.activeElement?.closest('.tooltip-container');
-        if (!activeTooltip || event.target.closest('.tooltip-container')) {
-            return;
-        }
-
-        document.activeElement.blur();
-    });
-
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && document.activeElement?.closest('.tooltip-container')) {
-            document.activeElement.blur();
-        }
-    });
+function stateHash() {
+    const params = new URLSearchParams({ mode, black: black.value });
+    if (mode !== 'peak') params.set('peak', peak.value);
+    if (mode !== 'luminance') params.set('target', target.value);
+    if (mode !== 'signal') params.set(codeEntry ? 'code' : 'signal', codeEntry ? code.value : percent.value);
+    if (envLux.checked) {
+        params.set('lux', lux.value);
+        params.set('reflectivity', reflectivity.value);
+    } else {
+        params.set('surround', ambient.value);
+    }
+    if (peakIndex) params.set('solution', peakIndex);
+    if (extended.checked) params.set('extended', '1');
+    if (showMax.checked) params.set('max', '1');
+    if (logarithmic) params.set('scale', 'log');
+    return '#' + params;
 }
 
-function initialize() {
-    initializeNumberControls();
-    initializeTooltipDismissal();
+let addressTimer;
+function replaceHash(hash) {
+    clearTimeout(addressTimer);
+    const url = new URL(location.href);
+    url.hash = hash;
+    if (location.href !== url.href) history.replaceState(null, '', url);
+    return url.href;
+}
 
-    document.querySelectorAll('[data-tab-target]').forEach((button) => {
-        button.addEventListener('click', () => selectTab(button));
-    });
+function update(writeAddress = true) {
+    clearTimeout(addressTimer);
+    syncLayout();
+    try {
+        result = calculate();
+        showResult(result);
+        if (writeAddress) addressTimer = setTimeout(() => replaceHash(stateHash()), 250);
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        result = null;
+        byId('resultMainLabel').textContent = 'Check settings';
+        byId('resultSignalLuminance').textContent = '—';
+        byId('resultContext').textContent = '';
+        message.textContent = error.message;
+        if (error.message.startsWith('Black')) {
+            black.setAttribute('aria-invalid', 'true');
+            black.setCustomValidity(error.message);
+            black.setAttribute('aria-describedby', 'messageArea');
+        }
+        document.querySelectorAll('dd').forEach(cell => { cell.textContent = '—'; });
+        updateCurve(null);
+    }
+    byId('resultsSection').classList.toggle('error', !result);
+    copy.disabled = !result;
+}
 
-    ui.envLux.addEventListener('change', () => {
-        syncEnvironmentMode();
-        update();
-    });
-    ui.envNits.addEventListener('change', () => {
-        syncEnvironmentMode();
-        update();
-    });
-    numericInputs.forEach((input) => input.addEventListener('input', update));
+function restore() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    for (const input of inputs) input.value = input.defaultValue;
+    mode = ['signal', 'peak'].includes(params.get('mode')) ? params.get('mode') : 'luminance';
+    for (const [name, input] of Object.entries({ peak, black, target, surround: ambient, lux, reflectivity })) {
+        if (params.has(name)) input.value = params.get(name);
+    }
+    if (params.has('code')) setCode(params.get('code'));
+    else setPercent(params.get('signal') ?? percent.defaultValue);
+    envLux.checked = params.has('lux');
+    envNits.checked = !envLux.checked;
+    extended.checked = params.get('extended') === '1';
+    showMax.checked = params.get('max') === '1';
+    byId('advanced').open = extended.checked || showMax.checked;
+    logarithmic = params.get('scale') === 'log';
+    peakIndex = Number(params.get('solution')) || 0;
+    update(false);
+}
 
-    ui.forceExtendedGamma.addEventListener('change', () => {
-        ui.gammaComparison.hidden = !ui.forceExtendedGamma.checked;
-        update();
-    });
-    ui.showExtendedRange.addEventListener('change', update);
-
-    syncEnvironmentMode();
+function switchMode(next) {
+    if (next === mode) return;
+    if (result) {
+        if (mode === 'luminance') target.value = result.luminance;
+        if (mode === 'peak') peak.value = result.model.peak;
+        if (mode === 'signal') {
+            const s = result.signal;
+            if (Math.abs(signalFromCode(nearestCode(s)) - s) < 1e-14) setCode(nearestCode(s));
+            else setPercent(100 * s);
+        }
+    }
+    mode = next;
+    peakIndex = 0;
     update();
 }
 
-initialize();
+for (const input of inputs) {
+    addStepper(input);
+    input.addEventListener('input', () => {
+        if (input === code) {
+            syncPercent();
+        } else if (input === percent) {
+            codeEntry = false;
+            syncCode();
+        }
+        peakIndex = 0;
+        update();
+    });
+}
+for (const button of document.querySelectorAll('[data-mode]')) {
+    button.addEventListener('click', () => switchMode(button.dataset.mode));
+}
+for (const button of document.querySelectorAll('[data-code]')) {
+    button.addEventListener('click', () => {
+        setCode(Number(button.dataset.code));
+        peakIndex = 0;
+        update();
+    });
+}
+for (const button of document.querySelectorAll('[data-scale]')) {
+    button.addEventListener('click', () => {
+        logarithmic = button.dataset.scale === 'log';
+        update();
+    });
+}
+for (const input of [envLux, envNits, extended, showMax]) {
+    input.addEventListener('change', () => update());
+}
+preset.addEventListener('change', () => {
+    if (preset.value === 'custom') {
+        (envLux.checked ? lux : ambient).focus();
+        return;
+    }
+    envNits.checked = true;
+    ambient.value = preset.value;
+    peakIndex = 0;
+    update();
+});
+byId('reset').addEventListener('click', () => {
+    replaceHash('');
+    restore();
+});
+let statusTimer;
+copy.addEventListener('click', async () => {
+    const url = replaceHash(stateHash());
+    try {
+        await navigator.clipboard.writeText(url);
+        byId('shareStatus').textContent = 'Link copied';
+        clearTimeout(statusTimer);
+        statusTimer = setTimeout(() => { byId('shareStatus').textContent = ''; }, 2500);
+    } catch {
+        document.querySelector('.fallback').hidden = false;
+        const field = byId('shareUrl');
+        field.value = url;
+        field.focus();
+        field.select();
+    }
+});
+window.addEventListener('hashchange', restore);
+restore();
