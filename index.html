@@ -14,22 +14,23 @@
     <button type="button" id="copyLink">Copy link</button>
 </header>
 <div id="shareStatus" role="status"></div>
-<div class="fallback" hidden>
-    <label for="shareUrl">Copy this link</label>
+<dialog class="fallback" aria-labelledby="shareLabel">
+    <label id="shareLabel" for="shareUrl">Copy this link</label>
     <input id="shareUrl" type="text" readonly autocomplete="off">
-</div>
+    <form method="dialog"><button>Done</button></form>
+</dialog>
 <noscript>Enable JavaScript to calculate luminance.</noscript>
 <main>
     <section class="result" id="resultsSection" aria-live="polite">
-        <h2 id="resultMainLabel">Reference white</h2>
+        <div class="result-header">
+            <h2 id="resultMainLabel">Reference white</h2>
+            <select id="peakChoices" aria-label="Matching display peaks" autocomplete="off" hidden></select>
+        </div>
         <div class="reading"><strong id="resultSignalLuminance">—</strong> <span id="resultUnit">nits</span></div>
-        <div id="resultContext"></div>
-        <div id="luminanceAt109Row" hidden>≈109% HLG · <span id="resultLuminanceAt109"></span></div>
-        <div id="peakChoices" aria-label="Matching display peaks" hidden></div>
         <div id="messageArea"></div>
     </section>
 
-    <div class="fields">
+    <div class="fields" id="primaryFields">
         <div class="row" id="targetGroup" hidden>
             <label for="targetNits">Target</label>
             <div class="field">
@@ -82,7 +83,7 @@
 
     <details id="advanced">
         <summary>Options <span id="optionSummary"></span></summary>
-        <div class="fields">
+        <div class="fields" id="optionFields">
             <div class="row">
                 <label for="mode">Calculate</label>
                 <select id="mode" autocomplete="off">
@@ -106,16 +107,6 @@
                     <button type="button" data-code="940">100%</button>
                     <button type="button" data-code="1019">≈109%</button>
                 </div>
-                <div id="codeGroup" hidden>
-                    <div class="row">
-                        <label for="codeValue" id="codeLabel">10-bit code</label>
-                        <div class="field">
-                            <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off" aria-describedby="codeHelp">
-                        </div>
-                    </div>
-                    <p id="codeHelp"></p>
-                    <button type="button" id="applyNearest" hidden></button>
-                </div>
             </div>
             <div class="row">
                 <label for="blackLevelNits">Black level</label>
@@ -131,10 +122,19 @@
                     <option value="bt2100">BT.2100</option>
                 </select>
             </div>
-            <div>
-                <label class="option"><input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">Show output at ≈109% HLG</label>
-                <label class="option"><input type="checkbox" id="showCodes" autocomplete="off" aria-controls="codeGroup">Show 10-bit codes</label>
-                <label class="option"><input type="checkbox" id="showSteps" autocomplete="off">Show − and + buttons</label>
+            <label class="option"><input type="checkbox" id="showCodes" autocomplete="off" aria-controls="codeGroup">Show 10-bit codes</label>
+            <div id="codeGroup" hidden>
+                <div class="row" id="codeEntry">
+                    <label for="codeValue" id="codeLabel">10-bit code</label>
+                    <div class="field">
+                        <input type="number" id="codeValue" min="4" max="1019" step="1" data-step-delta="1" value="721" autocomplete="off" aria-describedby="codeHelp">
+                    </div>
+                </div>
+                <div id="codeInfo">
+                    <p id="codeHelp"></p>
+                    <button type="button" id="applyNearest" hidden></button>
+                </div>
+                <div id="resultContext" aria-live="polite"></div>
             </div>
         </div>
     </details>
@@ -156,7 +156,7 @@
             <span id="probeSignal">—</span>
             <strong id="probeNits">—</strong>
         </div>
-        <p id="graphHelp">Tap, drag or use the arrow keys to preview a signal.</p>
+        <p id="graphHelp">Tap, drag or use arrow keys to preview a signal.</p>
         <div class="probe-actions" hidden>
             <button type="button" id="usePoint">Use signal</button>
             <button type="button" id="clearPoint">Cancel</button>
@@ -165,6 +165,7 @@
             <div><dt>HLG signal</dt><dd id="resultHLGSignalUsed"></dd></div>
             <div id="codeOutput"><dt><span id="codeOutputLabel"></span> <span id="resultCode"></span></dt><dd id="resultCodeNits"></dd></div>
             <div><dt>Display peak</dt><dd id="resultPeak"></dd></div>
+            <div id="luminanceAt109Row"><dt>Output at ≈109%</dt><dd id="resultLuminanceAt109"></dd></div>
             <div><dt>Surround</dt><dd id="resultSurroundLuminance"></dd></div>
             <div><dt>Black level</dt><dd id="resultBlack"></dd></div>
             <div><dt>Black lift β</dt><dd id="resultBlackLiftValue"></dd></div>
@@ -188,7 +189,7 @@
             </tbody>
         </table>
         <a href="extended_gamma_formula_comparison.svg" aria-label="Open gamma comparison at full size">
-            <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
+            <img id="extendedGammaComparisonImage" src="extended_gamma_formula_comparison.svg" width="1000" height="930" alt="Base gamma versus display peak. The formulas differ only between 400 and 2,000 nits." loading="lazy">
         </a>
         <p><b>Extended</b> uses one continuous formula at every peak. <b>BT.2100</b> switches to the standard formula from 400 through 2,000 nits. Use it for reference monitor checks.</p>
     </details>

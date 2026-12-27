@@ -113,7 +113,7 @@ test('the inverse signal distinguishes continuous results and nearest codes', as
     await page.locator('#targetNits').fill('2000');
     await expect(page.locator('#messageArea')).toContainText('outside');
     await page.locator('#targetNits').fill('0');
-    await expect(page.locator('#messageArea')).toContainText('clipping');
+    await expect(page.locator('#resultMainLabel')).toContainText('clipping');
 });
 
 test('inverse peak lists both answers and respects discontinuities', async ({ page }) => {
@@ -122,9 +122,9 @@ test('inverse peak lists both answers and respects discontinuities', async ({ pa
     await page.locator('#mode').selectOption('peak');
     await expect(page.locator('#resultSignalLuminance')).toHaveText('1000.00');
     await page.locator('#targetNits').fill('342');
-    const choices = page.locator('#peakChoices button');
-    await expect(choices).toHaveCount(2);
-    await choices.last().click();
+    const choices = page.getByLabel('Matching display peaks');
+    await expect(choices.locator('option')).toHaveCount(2);
+    await choices.selectOption('1');
     await expect(page.locator('#resultSignalLuminance')).toHaveText('2012.68');
     await expect(page).toHaveURL(/solution=1/);
     await page.reload();
@@ -152,13 +152,13 @@ test('presets, lux, black lift and display choices round trip in shared links', 
     await page.locator('#showCodes').check();
     await page.locator('#codeValue').fill('60');
     await page.locator('#blackLevelNits').fill('0.005');
-    await page.locator('#showExtendedRangeLuminance').check();
     await page.locator('#analysis summary').click();
     await page.locator('[data-scale="log"]').click();
     const before = await page.locator('#resultSignalLuminance').textContent();
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.locator('#copyLink').click();
     const url = await page.locator('#shareUrl').inputValue();
+    await page.getByRole('button', { name: 'Done' }).click();
     expect(url).toContain('code=60');
     await page.goto('/');
     await page.goto(url);
@@ -200,11 +200,11 @@ test('curve probing works by touch, pointer and keyboard without silently editin
     await expect(page.locator('#probeSignal')).toContainText('code 1018');
 });
 
-test('signal shortcuts and optional steps work without showing codes', async ({ page }) => {
+test('signal shortcuts and inline steps work without showing codes', async ({ page }) => {
     await page.locator('#advanced summary').click();
     const peak = page.locator('#peakNits');
     const up = page.getByRole('button', { name: 'Increase Display peak' });
-    await expect(up).toBeHidden();
+    await expect(up).toBeVisible();
     for (const [code, percent] of [[64, '0'], [502, '50'], [721, '75'], [940, '100'], [1019, '109.01826484018265']]) {
         const preset = page.locator('[data-code="' + code + '"]');
         await preset.click();
@@ -212,16 +212,16 @@ test('signal shortcuts and optional steps work without showing codes', async ({ 
         await expect(page.locator('#hlgSignalLevel')).toHaveValue(percent);
     }
     await expect(page.locator('#resultSignalLuminance')).toHaveText('1810.88');
-    await page.locator('#showSteps').check();
     await expect(page.getByRole('button', { name: 'Increase HLG signal' })).toBeDisabled();
     await up.click();
     await expect(peak).toHaveValue('1001');
-    await expect(page).toHaveURL(/steps=1/);
+    await expect(page).toHaveURL(/peak=1001/);
     await page.reload();
     await expect(page.locator('#codeValue')).toBeHidden();
-    await expect(page.locator('#showSteps')).toBeChecked();
-    await page.locator('#reset').click();
-    await expect(up).toBeHidden();
+    await page.goto('/#mode=luminance&peak=1000&steps=1&max=1&extended=1');
+    await expect(up).toBeVisible();
+    await expect(page.locator('#resultLuminanceAt109')).toBeVisible();
+    await expect(page.locator('#resultLuminanceAt109')).toHaveText('1810.88 nits');
 });
 
 test('showing codes preserves a percentage until the nearest code is applied', async ({ page }) => {
@@ -280,5 +280,76 @@ test('narrow screens retain the entire output and controls', async ({ page }) =>
         expect(await page.locator('.reading').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect((await peak.boundingBox()).y).toBeCloseTo(top);
         await expect(page.locator('#copyLink')).toBeEnabled();
+    }
+});
+
+// Let native details, scroll anchoring and the graph's ResizeObserver settle.
+async function measurePosition(locator) {
+    return locator.evaluate(async element => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+    });
+}
+
+async function expectStable(locator, action) {
+    const before = await measurePosition(locator);
+    await action();
+    const after = await measurePosition(locator);
+    for (const key of ['x', 'y', 'width', 'height']) {
+        expect(Math.abs(after[key] - before[key]), locator + ' changed ' + key).toBeLessThanOrEqual(1);
+    }
+}
+
+test('mode, code and room controls stay under the pointer', async ({ page, isMobile }) => {
+    const press = locator => isMobile ? locator.tap() : locator.click();
+    const room = page.locator('#preset');
+    for (const preset of ['lux', 'custom', '5']) {
+        await expectStable(room, () => room.selectOption(preset));
+    }
+    const options = page.locator('#advanced summary');
+    await expectStable(options, () => press(options));
+    const mode = page.locator('#mode');
+    const codes = page.locator('#showCodes');
+    const primary = page.locator('#primaryFields');
+    for (const name of ['signal', 'peak', 'luminance']) {
+        await mode.scrollIntoViewIfNeeded();
+        await expectStable(primary, () => expectStable(mode, () => mode.selectOption(name)));
+        await codes.scrollIntoViewIfNeeded();
+        await expectStable(codes, () => press(codes));
+    }
+    const peak = page.getByRole('button', { name: 'Increase Display peak' });
+    await peak.scrollIntoViewIfNeeded();
+    await expectStable(peak, () => press(peak));
+});
+
+test('closing a scrolled section preserves the tap position and releases unused space', async ({ page, isMobile }) => {
+    const press = locator => isMobile ? locator.tap() : locator.click();
+    const originalHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (const id of ['advanced', 'analysis', 'comparison', 'guide']) {
+        const heading = page.locator('#' + id + ' summary');
+        await heading.scrollIntoViewIfNeeded();
+        await expectStable(heading, () => press(heading));
+        await heading.evaluate(el => el.scrollIntoView({ block: 'start' }));
+        expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+        await expectStable(heading, () => press(heading));
+        await page.evaluate(() => scrollTo(0, 0));
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(originalHeight);
+    }
+});
+
+test('using a point keeps the curve in view in every calculation mode', async ({ page, isMobile }) => {
+    const chart = page.locator('#curve');
+    for (const mode of ['luminance', 'signal', 'peak']) {
+        await page.goto('/#mode=' + mode + '&target=203&black=0.01&extended=1&curve=1&codes=1');
+        await expect(page.locator('#mode')).toHaveValue(mode);
+        await chart.evaluate(el => el.scrollIntoView({ block: 'start' }));
+        await expectStable(chart, async () => {
+            if (isMobile) await chart.tap();
+            else await chart.click();
+            await page.locator('#usePoint').click();
+        });
+        await expect(page.locator('#mode')).toHaveValue('luminance');
+        await expect(page.locator('#usePoint')).toBeHidden();
     }
 });

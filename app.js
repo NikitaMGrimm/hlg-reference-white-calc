@@ -14,13 +14,12 @@ const lux = byId('roomLux');
 const reflectivity = byId('reflectivity');
 const preset = byId('preset');
 const gammaMode = byId('gammaMode');
-const showMax = byId('showExtendedRangeLuminance');
 const showCodes = byId('showCodes');
-const showSteps = byId('showSteps');
 const shortcuts = document.querySelectorAll('[data-code]');
 const choices = byId('peakChoices');
 const message = byId('messageArea');
 const copy = byId('copyLink');
+const fallback = document.querySelector('.fallback');
 const inputs = [...document.querySelectorAll('input[type=number]')];
 const nits = n => formatNumber(n, 2) + ' nits';
 let mode = 'luminance';
@@ -29,13 +28,35 @@ let logarithmic = false;
 let peakIndex = 0;
 let result = null;
 const updateCurve = createCurve((value, solvedPeak) => {
+    const chart = byId('curve');
+    const before = chart.getBoundingClientRect().top;
     mode = 'luminance';
     peak.value = solvedPeak;
     code.value = value;
     syncPercent();
     update();
-    byId('resultsSection').scrollIntoView({ block: 'nearest' });
+    // Applying a point can replace inverse controls above the plot.
+    const delta = chart.getBoundingClientRect().top - before;
+    if (Math.abs(delta) >= 1) window.scrollBy(0, delta);
 });
+
+// A shorter document would force the browser to scroll up as a section closes.
+// Retain only the space needed at the bottom, releasing it as the user scrolls up.
+let retainedOffset = 0;
+function keepPosition() {
+    const offset = Math.max(0, Math.ceil(window.scrollY));
+    if (retainedOffset === offset) return;
+    retainedOffset = offset;
+    document.documentElement.style.minHeight = retainedOffset ? 'calc(100dvh + ' + retainedOffset + 'px)' : '';
+}
+window.addEventListener('scroll', () => {
+    if (retainedOffset && Math.ceil(window.scrollY) < retainedOffset) keepPosition();
+});
+for (const summary of document.querySelectorAll('summary')) {
+    summary.addEventListener('click', () => {
+        if (summary.parentElement.open) keepPosition();
+    });
+}
 
 function read(input) {
     const label = input.labels[0].textContent;
@@ -79,10 +100,15 @@ function syncCode() {
 
 function syncLayout() {
     byId('mode').value = mode;
+    // Put the target in the slot of the quantity being solved for.
+    const targetGroup = byId('targetGroup');
+    const replaced = byId(mode === 'signal' ? 'signalGroup' : 'peakGroup');
+    if (targetGroup.nextElementSibling !== replaced) replaced.before(targetGroup);
     byId('peakGroup').hidden = mode === 'peak';
-    byId('targetGroup').hidden = mode === 'luminance';
+    targetGroup.hidden = mode === 'luminance';
     byId('signalGroup').hidden = mode === 'signal';
     byId('codeGroup').hidden = !showCodes.checked;
+    byId('codeEntry').hidden = byId('codeInfo').hidden = mode === 'signal';
     byId('codeHelp').textContent = 'Enter a whole number from 4 to 1019.';
     byId('applyNearest').hidden = true;
     for (const button of shortcuts) {
@@ -91,7 +117,6 @@ function syncLayout() {
     }
     byId('nitsInput').hidden = preset.value !== 'custom';
     byId('luxInputs').hidden = preset.value !== 'lux';
-    byId('luminanceAt109Row').hidden = !showMax.checked;
     for (const button of document.querySelectorAll('[data-scale]')) {
         button.setAttribute('aria-pressed', button.dataset.scale === (logarithmic ? 'log' : 'linear'));
     }
@@ -100,21 +125,19 @@ function syncLayout() {
         input.setAttribute('aria-invalid', 'false');
         if (input === code) input.setAttribute('aria-describedby', 'codeHelp');
         else input.removeAttribute('aria-describedby');
-        const controls = input.closest('.number');
-        controls.firstElementChild.disabled = steppedValue(input, -1) === null;
-        controls.lastElementChild.disabled = steppedValue(input, 1) === null;
+        const [decrease, increase] = input.closest('.number').querySelectorAll('button');
+        decrease.disabled = steppedValue(input, -1) === null;
+        increase.disabled = steppedValue(input, 1) === null;
         // Keep the exact number for editing, calculations and shared links.
         const field = input.parentElement;
         if (input.value.length > 9 && Number.isFinite(input.valueAsNumber)) {
-            field.dataset.compact = '≈' + Number(input.valueAsNumber.toPrecision(6));
+            const compact = String(Number(input.valueAsNumber.toPrecision(6)));
+            field.dataset.compact = '≈' + (compact.length <= 8 ? compact : input.valueAsNumber.toExponential(2));
         } else {
             delete field.dataset.compact;
         }
     }
     byId('codeLabel').textContent = '10-bit code';
-    document.querySelector('.fallback').hidden = true;
-    choices.replaceChildren();
-    choices.hidden = true;
     message.textContent = '';
 }
 
@@ -178,28 +201,23 @@ function showResult({ signal, model, peaks, surround, luminance }) {
     byId('resultUnit').textContent = mode === 'signal' ? '%' : 'nits';
     byId('resultContext').textContent = mode === 'signal' && showCodes.checked
         ? (exactCode ? 'Code ' : 'Nearest code ') + nearest + ' · ' + nearestLuminance : '';
-    if (peaks.length > 1) {
-        choices.hidden = false;
-        peaks.forEach((value, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = nits(value);
-            button.setAttribute('aria-pressed', index === peakIndex);
-            button.addEventListener('click', () => { peakIndex = index; update(); });
-            choices.append(button);
-        });
+    choices.hidden = peaks.length < 2;
+    if (!choices.hidden) {
+        choices.replaceChildren(...peaks.map((value, index) =>
+            new Option((index + 1) + ' of ' + peaks.length + ' · ' + formatNumber(value, 2), index)));
+        choices.selectedIndex = peakIndex;
     }
     const gammaLabel = gammaMode.selectedOptions[0].textContent;
     byId('optionSummary').textContent = signalValue + '% HLG · ' + gammaLabel;
     if (!exactCode) {
         byId('codeLabel').textContent = 'Nearest code';
-        byId('codeHelp').textContent = 'Using ' + signalValue + '% HLG, which falls between codes.';
+        byId('codeHelp').textContent = signalValue + '% falls between codes.';
         byId('applyNearest').hidden = false;
-        byId('applyNearest').textContent = 'Use code ' + nearest + ' (' + Number((signalFromCode(nearest) * 100).toPrecision(6)) + '%)';
+        byId('applyNearest').textContent = 'Use code ' + nearest;
     } else {
         byId('codeHelp').textContent = 'Code ' + nearest + ' represents ' + signalValue + '% HLG.';
     }
-    if (mode === 'signal' && luminance === 0) message.textContent = 'Upper clipping threshold';
+    if (mode === 'signal' && luminance === 0) byId('resultMainLabel').textContent = 'HLG signal at clipping';
     byId('codeOutput').hidden = !showCodes.checked;
     byId('codeOutputLabel').textContent = exactCode ? 'Code' : 'Nearest code';
     byId('resultHLGSignalUsed').textContent = signalValue + '%';
@@ -213,7 +231,7 @@ function showResult({ signal, model, peaks, surround, luminance }) {
     byId('resultDisplayBaseGamma').textContent = formatNumber(model.gamma.baseGamma, 4);
     byId('resultSurroundGammaFactor').textContent = '×' + formatNumber(model.gamma.surroundFactor, 6);
     byId('resultEffectiveGamma').textContent = formatNumber(model.gamma.effectiveGamma, 4);
-    byId('resultLuminanceAt109').textContent = showMax.checked ? optionalNits(model, HLG_EXTENDED_RANGE_SIGNAL) : '';
+    byId('resultLuminanceAt109').textContent = optionalNits(model, HLG_EXTENDED_RANGE_SIGNAL);
     compareGamma({ model, signal, surround }, signalValue);
     updateCurve({ signal, model, logarithmic, showCodes: showCodes.checked });
 }
@@ -234,8 +252,7 @@ function stateHash() {
     params.set('extended', gammaMode.value === 'extended' ? '1' : '0');
     params.set('codes', showCodes.checked ? '1' : '0');
     if (byId('comparison').open) params.set('compare', '1');
-    if (showSteps.checked) params.set('steps', '1');
-    if (showMax.checked) params.set('max', '1');
+    if (byId('analysis').open) params.set('curve', '1');
     if (logarithmic) params.set('scale', 'log');
     return '#' + params;
 }
@@ -251,6 +268,7 @@ function replaceHash(hash) {
 
 function update(writeAddress = true) {
     clearTimeout(addressTimer);
+    if (writeAddress) keepPosition();
     syncLayout();
     try {
         result = calculate();
@@ -262,6 +280,7 @@ function update(writeAddress = true) {
         byId('resultMainLabel').textContent = 'Check inputs';
         byId('resultSignalLuminance').textContent = '—';
         byId('resultContext').textContent = '';
+        choices.hidden = true;
         byId('optionSummary').textContent = '';
         byId('comparisonContext').textContent = 'Check inputs to compare outputs.';
         message.textContent = error.message;
@@ -293,15 +312,13 @@ function restore() {
     // Older shared calculations omitted the flag for BT.2100.
     const legacy = params.has('mode') && !params.has('extended');
     gammaMode.value = legacy || params.get('extended') === '0' ? 'bt2100' : 'extended';
-    showMax.checked = params.get('max') === '1';
     showCodes.checked = params.has('codes') ? params.get('codes') === '1' : params.has('code');
     if (codeEntry && !percent.value) showCodes.checked = true;
-    showSteps.checked = params.get('steps') === '1';
     logarithmic = params.get('scale') === 'log';
     byId('advanced').open = mode !== 'luminance' || percent.valueAsNumber !== 75 ||
-        black.valueAsNumber !== 0 || gammaMode.value !== 'extended' || showMax.checked ||
-        showCodes.checked || showSteps.checked;
-    byId('analysis').open = logarithmic;
+        black.valueAsNumber !== 0 || gammaMode.value !== 'extended' || showCodes.checked;
+    // Older links used max=1 to request the extra reading now included in details.
+    byId('analysis').open = logarithmic || params.get('curve') === '1' || params.get('max') === '1';
     byId('comparison').open = params.get('compare') === '1';
     byId('guide').open = false;
     peakIndex = Number(params.get('solution')) || 0;
@@ -341,7 +358,7 @@ function addSteps(input) {
     const group = document.createElement('div');
     group.className = 'number';
     field.before(group);
-    group.append(button(-1), field, button(1));
+    group.append(field, button(-1), button(1));
     input.addEventListener('keydown', event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
@@ -379,9 +396,11 @@ showCodes.addEventListener('change', () => {
     if (!showCodes.checked && codeEntry && percent.value === '') syncCode();
     update();
 });
-for (const input of [gammaMode, showMax, showSteps]) {
-    input.addEventListener('change', () => update());
-}
+choices.addEventListener('change', () => {
+    peakIndex = choices.selectedIndex;
+    update();
+});
+gammaMode.addEventListener('change', () => update());
 preset.addEventListener('change', () => {
     if (Number.isFinite(Number(preset.value))) ambient.value = preset.value;
     peakIndex = 0;
@@ -400,10 +419,9 @@ copy.addEventListener('click', async () => {
         clearTimeout(statusTimer);
         statusTimer = setTimeout(() => { byId('shareStatus').textContent = ''; }, 2500);
     } catch {
-        document.querySelector('.fallback').hidden = false;
         const field = byId('shareUrl');
         field.value = url;
-        field.focus();
+        fallback.showModal();
         field.select();
     }
 });

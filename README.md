@@ -14,7 +14,7 @@ It does **not** define a universal paper-white value for PQ/HDR10 games, Windows
 
 Set **Display peak** and **Room** to calculate reference white at 75% HLG. One nit equals one cd/m². Choose **Custom nits** or **From lux** in the room menu to enter your own measurements.
 
-Open **Options** to change the calculation, signal, black level or gamma model. The signal presets include reference white (75%) and the highest video level (≈109%). Turn on **Show − and + buttons** for fine adjustments. Tap a value marked ≈ to edit it at full precision. **Input guide** explains what to measure.
+Open **Options** to change the calculation, signal, black level or gamma model. The signal presets include reference white (75%) and the highest video level (≈109%). Use the − and + buttons beside a number for fine adjustments. Tap a value marked ≈ to edit it at full precision. **Input guide** explains what to measure.
 
 | Mode | Inputs | Result |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Open **Options** to change the calculation, signal, black level or gamma model. 
 | HLG signal | Display peak and target luminance | Signal percentage and optional nearest code with its actual luminance |
 | Display peak | Signal and target luminance | Matching nominal peaks from 100 to 10,000 cd/m² |
 
-Turn on **Show 10-bit codes** to see video codes alongside the percentages. A code is a whole number representing a signal level. For example, code 721 equals 75% HLG. When a percentage falls between codes, the calculator keeps your exact percentage until you choose **Use code** or enter a code. The normalized signal is `(code − 64) / 876`.
+Turn on **Show 10-bit codes** to enter a code or see the nearest one for your result. A code is a whole number representing a signal level. For example, code 721 equals 75% HLG. When a percentage falls between codes, the calculator keeps your exact percentage until you choose **Use code** or enter a code. The normalized signal is `(code − 64) / 876`.
 
 At zero luminance, several sub-black codes can clip to the same output. The signal solver returns the upper clipping threshold.
 
@@ -78,7 +78,7 @@ minimum (%) = 100 × (4 − 64) / (940 − 64) ≈ -6.8493150684931505
 maximum (%) = 100 × (1019 − 64) / (940 − 64) ≈ 109.01826484018265
 ```
 
-BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom. The optional code 1019 result uses the full ratio, conventionally called 109%.
+BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom. **Signal curve & details** includes the output at code 1019. It uses the full ratio, conventionally called 109%.
 
 ### Black level (`L_B`)
 

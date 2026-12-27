@@ -1,5 +1,6 @@
 :root {
     color-scheme: light dark;
+    scrollbar-gutter: stable both-edges;
     --paper: #fcfcfa;
     --ink: #171818;
     --muted: #60625f;
@@ -29,10 +30,10 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body {
-    width: min(620px, 100% - 2 * clamp(18px, 6vw, 36px));
-    margin: clamp(24px, 9vh, 108px) auto 32px;
+    width: min(600px, 100% - 2 * clamp(16px, 5vw, 32px));
+    margin: clamp(24px, 7svh, 80px) auto 32px;
 }
-header, button, .field, .option, summary, .graph-header, .switch, .probe, .probe-actions, dl div {
+header, button, .field, .option, summary, .graph-header, .switch, .probe, .probe-actions, dl div, .result-header {
     display: flex;
     align-items: center;
 }
@@ -63,34 +64,43 @@ a { color: var(--accent); text-underline-offset: .2em }
     position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1;
     background: var(--ink); color: var(--paper); padding: 8px 16px;
 }
-.fallback { margin-top: 16px }
-.fallback input { width: 100%; padding: 8px }
+.fallback { width: min(90vw, 480px); padding: 20px; border: 1px solid var(--edge); background: var(--paper); color: inherit }
+.fallback::backdrop { background: #0006 }
+.fallback input { width: 100%; padding: 10px; margin-block: 12px; border: 1px solid var(--rule) }
+.fallback button { margin-left: auto; color: var(--accent) }
 
-.result { --size: clamp(4rem, 19vw, 7rem); padding: clamp(32px, 7vw, 56px) 0; overflow-wrap: anywhere }
-h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing: -.015em; margin: 0 0 10px }
+main { container-type: inline-size }
+.result { --size: clamp(4.5rem, 19vw, 6.5rem); padding: clamp(16px, 4vw, 32px) 0 clamp(28px, 7vw, 44px); overflow-wrap: anywhere }
+.result-header { position: relative; justify-content: space-between; gap: 6px; min-height: 44px; margin-bottom: 4px }
+h2 { color: var(--muted); font-size: 1.0625rem; font-weight: 500; letter-spacing: -.015em; margin: 0 }
+#peakChoices { width: auto; max-width: 60%; padding: 0 20px 0 4px; height: 44px; border: none; background: transparent; color: var(--accent) }
+.result-header:has(select:not([hidden]))::after {
+    content: ''; position: absolute; right: 2px; pointer-events: none;
+    border: 5px solid transparent; border-top: 6px solid var(--accent); border-bottom: 0;
+}
 .reading {
     display: flex; align-items: baseline; gap: .16em; min-height: var(--size); line-height: 1;
-    font-size: calc(var(--size) * 7 / max(7, var(--characters, 7)));
+    /* Fit the number and unit in the actual column, including classic scrollbars. */
+    font-size: min(var(--size), calc(100cqi / (.58 * var(--characters, 7) + .85)));
+    white-space: nowrap;
 }
 .reading strong { font-weight: 500; letter-spacing: -.05em; margin-left: -.035em; min-width: 0 }
 #resultUnit { font-size: max(.38em, 1rem); color: var(--muted); letter-spacing: -.035em }
 .result.error, .error h2 { color: var(--error) }
-.result.error .reading, .result.error #luminanceAt109Row { display: none }
-#resultContext:not(:empty), #luminanceAt109Row, #messageArea:not(:empty) { font-size: .9375rem; margin-top: 12px }
-.error #messageArea:not(:empty) { min-height: var(--size); margin: 0 }
-#peakChoices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
-#peakChoices button, .switch, #usePoint { border: 1px solid var(--accent) }
+.result.error .reading { display: none }
+.error #messageArea { min-height: var(--size); font-size: .9375rem; line-height: 1.2 }
+.switch, #usePoint { border: 1px solid var(--accent) }
 [aria-pressed=true], #usePoint { background: var(--accent); color: var(--paper) }
 
-.fields { display: grid; gap: 16px; padding-bottom: 32px }
-.row { display: grid; position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 55%); align-items: center; gap: 10px }
+.fields { display: grid; gap: 14px; padding-bottom: 28px }
+.row { display: grid; position: relative; grid-template-columns: minmax(0, 32%) minmax(0, 1fr); align-items: center; gap: 10px }
 #signalGroup, #luxInputs { display: grid; gap: inherit }
 label, summary { letter-spacing: -.01em }
-select, .field {
+select, .number {
     width: 100%; height: 48px; background: var(--field);
-    border: 0; border-bottom: 1px solid var(--edge); padding: 0 12px;
+    border: 0; border-bottom: 1px solid var(--edge);
 }
-select { appearance: none; text-overflow: ellipsis; padding-right: 30px }
+select { appearance: none; text-overflow: ellipsis; padding: 0 30px 0 12px }
 .row:has(select)::after {
     content: ''; position: absolute; right: 13px; bottom: 21px; pointer-events: none;
     border: 5px solid transparent; border-top: 6px solid; border-bottom: 0;
@@ -100,23 +110,28 @@ select { appearance: none; text-overflow: ellipsis; padding-right: 30px }
     padding: 0; appearance: textfield; font-variant-numeric: tabular-nums;
 }
 input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none }
-.field:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
+.number:has(input:focus) { outline: 2px solid var(--accent); outline-offset: 1px }
 .field[data-compact]:not(:focus-within) { position: relative }
 .field[data-compact]:not(:focus-within) input { opacity: 0 }
 .field[data-compact]:not(:focus-within)::before { position: absolute; content: attr(data-compact); pointer-events: none }
-.field:has([aria-invalid=true]) { border-bottom-color: var(--error); color: var(--error) }
+.number:has([aria-invalid=true]) { border-bottom-color: var(--error); color: var(--error) }
 .field span, .graph-header, .axis-title, #optionSummary, footer { font-size: .9rem; color: var(--muted) }
 .field span { flex-shrink: 0; margin-left: 6px; pointer-events: none }
-.number { display: flex; min-width: 0; gap: 6px }
-.number .field { min-width: 0 }
-.number button { display: none; flex: 0 0 44px; background: var(--field); font-size: 1.25rem }
-main:has(#showSteps:checked) .number button { display: flex }
+.number { display: flex; min-width: 0 }
+.field { flex: 1; min-width: 0; padding: 0 10px 0 12px }
+/* Reserve the input height while the module adds the adjustment buttons. */
+.row > .field { height: 48px; background: var(--field) }
+.number button {
+    flex: 0 0 44px; font-size: 1.25rem; line-height: 1;
+    border-left: 1px solid var(--rule);
+}
+.number button:enabled:active { background: var(--accent); color: var(--paper) }
 .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
 .shortcuts button { padding: 0; font-size: .875rem }
 .shortcuts button[aria-pressed=false] { background: var(--field) }
-main:has(#showCodes:checked) .shortcuts button { flex-direction: column; min-height: 52px }
-main:has(#showCodes:checked) .shortcuts button::after { content: attr(data-code); font-size: .8rem }
-#applyNearest { color: var(--accent); padding-inline: 0 }
+#codeInfo { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#codeHelp { margin: 0; font-size: .875rem }
+#applyNearest { color: var(--accent); padding-inline: 0; flex-shrink: 0 }
 details { border-top: 1px solid var(--rule) }
 details:last-child { border-bottom: 1px solid var(--rule) }
 details[open] { padding-bottom: 22px }
@@ -124,10 +139,10 @@ summary { justify-content: space-between; gap: 12px; min-height: 54px; list-styl
 summary::-webkit-details-marker { display: none }
 summary::after { content: '+'; font-size: 1.4rem; font-weight: 400; line-height: 1 }
 details[open] summary::after { content: '−' }
-#optionSummary { margin-left: auto; text-align: right }
-details[open] #optionSummary { display: none }
+#optionSummary { margin-left: auto; text-align: right; overflow-wrap: anywhere; font-weight: 400 }
+details[open] summary { font-weight: 600 }
 details .fields { padding: 8px 0 0 }
-.option { gap: 10px; min-height: 44px }
+.option { gap: 10px; min-height: 44px; width: fit-content }
 .option input { accent-color: var(--accent); margin: 0; width: 18px; height: 18px }
 
 .graph-header, .probe, dl div { justify-content: space-between; gap: 8px }
@@ -137,7 +152,9 @@ details .fields { padding: 8px 0 0 }
 #plot text { font-size: 11px; fill: var(--muted) }
 .axis-title { text-align: center }
 .probe { padding: 12px; margin-top: 14px; background: var(--field); flex-wrap: wrap; font-size: .9375rem; overflow-wrap: anywhere }
-.probe-actions { gap: 6px; margin-top: 10px }
+#graphHelp, .probe-actions { display: flex; min-height: 46px; gap: 6px; align-items: center; margin: 8px 0 0 }
+#graphHelp { font-size: .875rem }
+#analysis:has(.probe-actions:not([hidden])) #graphHelp { display: none }
 dl { margin: 18px 0; font-size: .9375rem }
 dl div { padding: 8px 0; border-top: 1px solid var(--rule) }
 dt { color: var(--muted) }
@@ -152,32 +169,37 @@ th { font-weight: normal }
 thead { color: var(--muted) }
 th:first-child { padding-left: 0; text-align: left }
 td { font-weight: 600 }
-#comparison a, #comparison img { display: block; width: 100% }
+#comparison a, #comparison img { display: block; width: 100%; height: auto }
 #comparison a { margin-block: 18px }
 footer { margin-top: 22px }
 footer a { color: inherit; text-decoration-color: var(--edge) }
 @media (hover: hover) {
     header button:enabled:hover, a:hover { text-decoration: underline; text-underline-offset: .2em }
     summary:hover, a:hover { color: var(--accent) }
-    .field:hover, select:hover { border-bottom-color: var(--accent) }
+    .number:hover, select:hover { border-bottom-color: var(--accent) }
     main button:enabled:hover { outline: 1px solid var(--accent) }
 }
-@media (min-width: 560px) {
+@container (width >= 490px) {
     main > .fields { display: flex; flex-wrap: wrap; gap: 22px }
     main > .fields .row { flex: 1 1 45%; grid-template-columns: minmax(0, 1fr) }
     #luxInputs { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    #optionFields .row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px }
+    .shortcuts { margin-left: calc(50% + 11px) }
 }
 @media (max-width: 559px) {
     body { margin-top: 20px }
     header { gap: 16px }
     h1 { font-size: 1.25rem }
-    main:has(#showSteps:checked) .row { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 370px) {
     body { width: calc(100% - 32px) }
     h1 { font-size: 1.1rem }
     header button { font-size: .875rem }
-    .row { grid-template-columns: minmax(0, 1fr) minmax(0, 59%) }
-    .field, select { padding-left: 8px }
     label { font-size: .9375rem }
+}
+@container (width < 330px) {
+    .result { padding: 10px 0 20px }
+    .fields { gap: 12px; padding-bottom: 20px }
+    .row { grid-template-columns: minmax(0, 1fr); gap: 4px }
+    details .fields { padding-top: 4px }
 }
