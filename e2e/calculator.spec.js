@@ -375,7 +375,7 @@ test('opening options after scrolling keeps the control in place and the answer 
     await expect(page.locator('#resultSignalLuminance')).toHaveText('150.30');
 });
 
-test('both charts follow the system and local theme without losing the current point', async ({ page }) => {
+test('both charts follow the system and local theme without losing the current point', async ({ page, isMobile }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/#curve=1&compare=1&peak=600');
     const chart = page.locator('#curve');
@@ -422,8 +422,14 @@ test('both charts follow the system and local theme without losing the current p
     await expect(frame).toHaveJSProperty('scrollLeft', 0);
     await expect(frame).toHaveJSProperty('scrollTop', 0);
     await expect(frame).toHaveJSProperty('tabIndex', 0);
-    await frame.press('ArrowRight');
-    await expect.poll(() => frame.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    if (isMobile) {
+        await frame.press('ArrowRight');
+        await expect.poll(() => frame.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    } else {
+        expect(await frame.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await frame.press('ArrowDown');
+        await expect.poll(() => frame.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    }
     await expectStable(zoom, () => zoom.click());
     await expect(zoom).toHaveText('Zoom in');
     await page.emulateMedia({ colorScheme: 'light' });

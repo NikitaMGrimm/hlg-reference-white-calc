@@ -194,17 +194,18 @@ td { font-weight: 600 }
 .gamma-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4 }
 .gamma-plot circle { fill: var(--accent); stroke: var(--paper); stroke-dasharray: none }
 #enlarged {
-    width: min(96vw, (100dvh - 76px) / .93); height: 100dvh; max-width: none; max-height: none;
+    --fit-width: min(96vw, (100dvh - 76px) / .93);
+    width: 96vw; height: 100dvh; max-width: none; max-height: none;
     border: 0; padding: 10px 0; color: var(--ink); background: var(--paper);
 }
 #enlarged[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) }
 #enlarged:focus { outline: none }
-#enlarged .chart-caption { font-size: clamp(.875rem, 1.5vw, 1.125rem) }
+#enlarged .chart-caption { width: var(--fit-width); margin: auto; font-size: clamp(.875rem, 1.5vw, 1.125rem) }
 #enlarged .peak-key { margin-right: auto }
 #zoomFrame { display: flex; overflow: auto; overscroll-behavior: contain }
 #zoomFrame:focus-visible { outline-offset: -2px }
-#zoomFrame .gamma-plot { margin: auto; width: 100%; flex: none }
-#zoomFrame.zoomed .gamma-plot { width: 160% }
+#zoomFrame .gamma-plot { margin: auto; width: var(--fit-width); flex: none }
+#zoomFrame.zoomed .gamma-plot { width: calc(1.6 * var(--fit-width)) }
 #zoom { min-width: 5.25em }
 #enlarged::backdrop { background: var(--paper) }
 #enlarged button { font: inherit; padding-inline: 8px; color: var(--accent); outline-offset: -2px }
@@ -244,7 +245,7 @@ footer a { color: inherit; text-decoration-color: var(--edge) }
     #guide .guide-layout { row-gap: 20px }
     main:has(#analysis[open]) #guide h3 { margin-top: 0 }
     .result { padding: 0 0 20px }
-    #advanced:not([open]) { border-bottom: 1px solid var(--rule) }
+    #advanced:not([open]) { border-bottom: 1px solid var(--rule); margin-bottom: 22px }
     #analysis { border-top: 0 }
     #analysis > summary { min-height: 44px; margin-right: 148px; justify-content: flex-start }
     #analysis[open] { position: relative; align-self: start; padding-bottom: 12px }
