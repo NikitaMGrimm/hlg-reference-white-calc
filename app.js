@@ -1,11 +1,11 @@
 import {
     HLG_EXTENDED_RANGE_SIGNAL,
-    HLG_TOTAL_RANGE_MIN_SIGNAL,
     calculateBlackLevelLift,
     calculateSignalLuminance,
     calculateSurroundLuminance,
     calculateSystemGamma
 } from './hlg.js';
+import { formatNumber, numberBounds, parseMeasurement, steppedValue } from './numbers.js';
 
 const PLACEHOLDER = '—';
 const byId = (id) => document.getElementById(id);
@@ -64,18 +64,11 @@ function updateNumberControlState(input = null) {
             return;
         }
 
-        const value = numberInput.value === '' ? NaN : numberInput.valueAsNumber;
-        const min = numberInput.min === '' ? -Infinity : Number(numberInput.min);
-        const max = numberInput.max === '' ? Infinity : Number(numberInput.max);
         const stepButtons = control.querySelectorAll('.number-step');
 
         stepButtons.forEach((button) => {
             const direction = button.dataset.numberStep === 'up' ? 1 : -1;
-            const atBoundary = Number.isFinite(value) && (
-                (direction < 0 && value <= min) ||
-                (direction > 0 && value >= max)
-            );
-            button.disabled = numberInput.disabled || atBoundary;
+            button.disabled = numberInput.disabled || steppedValue(numberInput, direction) === null;
         });
     });
 }
@@ -97,6 +90,23 @@ function initializeNumberControls() {
         stepper.className = 'number-stepper';
         stepper.setAttribute('aria-label', `${getInputLabel(input)} controls`);
 
+        function step(direction) {
+            const next = steppedValue(input, direction);
+            if (input.disabled || next === null) {
+                return;
+            }
+            input.value = String(next);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                step(event.key === 'ArrowUp' ? 1 : -1);
+            }
+        });
+
         const makeStepButton = (direction, action) => {
             const button = document.createElement('button');
             button.type = 'button';
@@ -114,36 +124,7 @@ function initializeNumberControls() {
             iconShape.setAttribute('d', 'M1 9 4 5 7 9Z');
             icon.append(iconShape);
             button.append(icon);
-            button.addEventListener('click', () => {
-                if (input.disabled) {
-                    return;
-                }
-
-                try {
-                    if (input.step === 'any') {
-                        const delta = Number(input.dataset.stepDelta);
-                        const current = input.valueAsNumber;
-                        if (!Number.isFinite(delta) || delta <= 0 || !Number.isFinite(current)) {
-                            return;
-                        }
-
-                        const min = input.min === '' ? -Infinity : Number(input.min);
-                        const max = input.max === '' ? Infinity : Number(input.max);
-                        const signedDelta = direction === 'up' ? delta : -delta;
-                        const stepped = Number((current + signedDelta).toPrecision(15));
-                        input.value = Math.min(max, Math.max(min, stepped)).toString();
-                    } else if (direction === 'up') {
-                        input.stepUp();
-                    } else {
-                        input.stepDown();
-                    }
-                } catch {
-                    return;
-                }
-
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            });
+            button.addEventListener('click', () => step(direction === 'up' ? 1 : -1));
             return button;
         };
 
@@ -307,6 +288,7 @@ function resetOutput() {
     numericInputs.forEach((input) => {
         input.classList.remove('input-error', 'input-warning');
         input.setAttribute('aria-invalid', 'false');
+        input.setCustomValidity('');
         const inputGroup = input.closest('.input-group');
         if (inputGroup) {
             inputGroup.classList.remove('has-error', 'has-warning');
@@ -334,6 +316,7 @@ function resetOutput() {
 function failInput(input, message) {
     input.classList.add('input-error');
     input.setAttribute('aria-invalid', 'true');
+    input.setCustomValidity(message);
     const inputGroup = input.closest('.input-group');
     if (inputGroup) {
         inputGroup.classList.add('has-error');
@@ -343,12 +326,12 @@ function failInput(input, message) {
     return null;
 }
 
-function readNumber(input, label, { min = -Infinity, max = Infinity, exclusiveMin = false } = {}) {
-    const raw = input.value.trim();
-    const value = Number(raw);
+function readNumber(input, label) {
+    const { min, max, exclusiveMin } = numberBounds(input);
+    const value = parseMeasurement(input.value);
 
-    if (raw === '' || !Number.isFinite(value)) {
-        return failInput(input, `${label} must be a finite number.`);
+    if (!Number.isFinite(value)) {
+        return failInput(input, `${label} must be a number within the supported range.`);
     }
     if ((exclusiveMin && value <= min) || (!exclusiveMin && value < min)) {
         const relation = exclusiveMin ? 'greater than' : 'at least';
@@ -365,15 +348,6 @@ function formatPercent(value) {
     return Object.is(value, -0) ? '0' : value.toString();
 }
 
-function formatNumber(value, fixedDigits) {
-    const normalized = Object.is(value, -0) ? 0 : value;
-    const magnitude = Math.abs(normalized);
-    if (normalized !== 0 && (magnitude < 10 ** -fixedDigits || magnitude >= 1e9)) {
-        return Number(normalized.toPrecision(6)).toString();
-    }
-    return normalized.toFixed(fixedDigits);
-}
-
 function syncEnvironmentMode() {
     const useLux = ui.envLux.checked;
     ui.luxInputs.hidden = !useLux;
@@ -384,32 +358,23 @@ function syncEnvironmentMode() {
 
 function readSurround() {
     if (!ui.envLux.checked) {
-        const surroundNits = readNumber(
-            ui.ambientNits,
-            'Ambient surround luminance',
-            { min: 0, exclusiveMin: true }
-        );
+        const surroundNits = readNumber(ui.ambientNits, 'Ambient surround luminance');
         return surroundNits === null
             ? null
             : { surroundNits, description: `${formatNumber(surroundNits, 3)} cd/m²` };
     }
 
-    const roomLux = readNumber(
-        ui.roomLux,
-        'Room illuminance',
-        { min: 0, exclusiveMin: true }
-    );
-    const reflectivity = readNumber(
-        ui.reflectivity,
-        'Surround reflectivity',
-        { min: 0, max: 1, exclusiveMin: true }
-    );
+    const roomLux = readNumber(ui.roomLux, 'Room illuminance');
+    const reflectivity = readNumber(ui.reflectivity, 'Surround reflectivity');
 
     if (roomLux === null || reflectivity === null) {
         return null;
     }
 
     const surroundNits = calculateSurroundLuminance(roomLux, reflectivity);
+    if (surroundNits === 0) {
+        return failInput(ui.roomLux, 'The estimated surround luminance is too small to represent.');
+    }
     return {
         surroundNits,
         roomLux,
@@ -419,28 +384,16 @@ function readSurround() {
 }
 
 function readInputs() {
-    const peakNits = readNumber(
-        ui.peakNits,
-        'Nominal peak luminance',
-        { min: 0, exclusiveMin: true }
-    );
-    const signalPercent = readNumber(
-        ui.signalLevel,
-        'HLG signal level',
-        {
-            min: 100 * HLG_TOTAL_RANGE_MIN_SIGNAL,
-            max: 100 * HLG_EXTENDED_RANGE_SIGNAL
-        }
-    );
+    const peakNits = readNumber(ui.peakNits, 'Nominal peak luminance');
+    const signalPercent = readNumber(ui.signalLevel, 'HLG signal level');
     const surround = readSurround();
-    const blackNits = readNumber(
-        ui.blackNits,
-        'Black level luminance',
-        { min: 0 }
-    );
+    const blackNits = readNumber(ui.blackNits, 'Black level luminance');
 
     if (peakNits === null || signalPercent === null || surround === null || blackNits === null) {
         return null;
+    }
+    if (signalPercent !== 0 && signalPercent / 100 === 0) {
+        return failInput(ui.signalLevel, 'The HLG signal is too small to represent as a fraction.');
     }
     if (blackNits >= peakNits) {
         return failInput(
@@ -476,14 +429,22 @@ function calculate(inputs) {
         gamma.effectiveGamma,
         beta
     );
-    const extendedLuminance = inputs.showExtendedRange
-        ? calculateSignalLuminance(
-            HLG_EXTENDED_RANGE_SIGNAL,
-            inputs.peakNits,
-            gamma.effectiveGamma,
-            beta
-        )
-        : null;
+    let extendedLuminance = null;
+    if (inputs.showExtendedRange) {
+        // An optional super-white result can overflow while the selected signal fits.
+        try {
+            extendedLuminance = calculateSignalLuminance(
+                HLG_EXTENDED_RANGE_SIGNAL,
+                inputs.peakNits,
+                gamma.effectiveGamma,
+                beta
+            );
+        } catch (error) {
+            if (!(error instanceof RangeError)) {
+                throw error;
+            }
+        }
+    }
 
     return { gamma, beta, luminance, extendedLuminance };
 }
@@ -510,8 +471,10 @@ function renderResults(inputs, output) {
     });
     wrapTrailingParentheticals();
 
-    if (output.extendedLuminance !== null) {
-        ui.resultExtended.textContent = `${formatNumber(output.extendedLuminance, 2)} cd/m²`;
+    if (inputs.showExtendedRange) {
+        ui.resultExtended.textContent = output.extendedLuminance === null
+            ? 'Out of range'
+            : `${formatNumber(output.extendedLuminance, 2)} cd/m²`;
         ui.extendedRangeRow.hidden = false;
     }
 

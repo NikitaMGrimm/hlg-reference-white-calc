@@ -32,26 +32,26 @@ Those values are only suitable when independently verified to equal the display'
 
 ### Surround luminance (`L_S`)
 
-Enter it directly in cd/m², or estimate it from room illuminance and diffuse surround reflectivity:
+The calculator starts with the reference surround of 5 cd/m². Enter a measured luminance directly or estimate it from room illuminance and diffuse surround reflectivity.
 
 ```text
 L_S = illuminance × reflectivity / π
 ```
 
-That conversion assumes an approximately uniform Lambertian surround. A direct luminance measurement is preferable when available.
+That conversion assumes an approximately uniform Lambertian surround. The example of 25 lux and 0.6 reflectivity gives 15/π ≈ 4.775 cd/m², so it yields 202.72 cd/m² at the default display and signal settings. A direct luminance measurement is preferable when available. The gamma adjustment uses a logarithm and requires a positive surround luminance.
 
 ### HLG signal level
 
 The default is 75%, the nominal HLG signal for HDR Reference White. Other values are evaluated as arbitrary HLG signal levels and should not automatically be interpreted as paper white.
 
-The browser accepts the complete EBU R 103 10-bit total video range, normalized against narrow-range black (code 64) and nominal white (code 940):
+The browser accepts the complete EBU R 103 10-bit total video range, normalized against narrow-range black (code 64) and nominal white (code 940). Use these percentages to evaluate the endpoints.
 
 ```text
-minimum = (4 − 64) / (940 − 64) = −6.849315%
-maximum = (1019 − 64) / (940 − 64) = 109.018265%
+minimum (%) = 100 × (4 − 64) / (940 − 64) ≈ -6.8493150684931505
+maximum (%) = 100 × (1019 − 64) / (940 − 64) ≈ 109.01826484018265
 ```
 
-BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom; “109%” is the conventional rounded name for the exact 109.018265% maximum.
+BT.2100 requires sub-black values to reach the black-lift stage for PLUGE alignment. Signals above 100% are super-white headroom. The optional code 1019 result uses the full ratio, conventionally called 109%.
 
 ### Black level (`L_B`)
 
@@ -61,19 +61,14 @@ The published low-light black-lift expression assumes `β ≤ 0.5`, equivalently
 
 ## Reference checks
 
-At `L_W = 1000 cd/m²`, `L_S = 5 cd/m²`, `L_B = 0`, and a 75% HLG signal, the calculator returns approximately:
+At `L_W = 1000 cd/m²`, `L_S = 5 cd/m²` and `L_B = 0`, the results match [EBU R 167 Annex 4](https://tech.ebu.ch/files/live/sites/tech/files/shared/r/r167.pdf#page=10).
 
-```text
-203.152146 cd/m²
-```
+| Signal | 10-bit code | Luminance (cd/m²) |
+| --- | ---: | ---: |
+| HDR Reference White (75%) | 721 | 203.152146 |
+| Total-range maximum (≈109.018%) | 1019 | 1810.881648 |
 
-For the exact 109.018265% narrow-range total maximum under the same conditions, it returns approximately:
-
-```text
-1810.881648 cd/m²
-```
-
-These values match the EBU R 167 reference calculation.
+BT.2100 specifies the coefficient `a = 0.17883277` to finite precision. With that coefficient the unrounded 100% result is about 1000.000032 cd/m². The page displays 1000.00 cd/m².
 
 ## Development
 

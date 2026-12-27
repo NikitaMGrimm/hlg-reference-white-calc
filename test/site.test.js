@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+    HLG_EXTENDED_RANGE_SIGNAL,
+    HLG_TOTAL_RANGE_MIN_SIGNAL,
+    calculateSignalLuminance,
+    calculateSystemGamma
+} from '../hlg.js';
+import { formatNumber, numberBounds, parseMeasurement, steppedValue } from '../numbers.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
@@ -10,6 +17,23 @@ const app = fs.readFileSync(path.join(projectRoot, 'app.js'), 'utf8');
 
 function collectMatches(text, expression) {
     return [...text.matchAll(expression)].map((match) => match[1]);
+}
+
+function numberInput(id) {
+    const tag = html.match(new RegExp(`<input type="number" id="${id}"[^>]*>`))[0];
+    const attributes = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)]
+        .map(([, key, value]) => [key, value]));
+    return {
+        min: attributes.min ?? '',
+        max: attributes.max ?? '',
+        step: attributes.step,
+        defaultValue: attributes.value,
+        valueAsNumber: Number(attributes.value),
+        dataset: {
+            stepDelta: attributes['data-step-delta'],
+            exclusiveMin: tag.includes('data-exclusive-min') ? '' : undefined
+        }
+    };
 }
 
 test('all HTML IDs are unique and satisfy app references', () => {
@@ -55,26 +79,52 @@ test('all local page assets exist', () => {
     }
 });
 
-test('reference defaults and the standardized total signal range remain explicit', () => {
-    assert.match(
-        html,
-        /id="peakNits"[^>]*value="1000"/
-    );
-    assert.match(
-        html,
-        /id="hlgSignalLevel"[^>]*value="75"/
-    );
-    assert.match(
-        html,
-        /id="blackLevelNits"[^>]*value="0"/
-    );
-
-    assert.match(
-        html,
-        /id="hlgSignalLevel"[^>]*min="-6\.84931506849315"[^>]*max="109\.01826484018264"/
-    );
+test('the initial page settings reproduce EBU reference white', () => {
+    assert.match(html, /id="envNits"[^>]*\bchecked\b/);
+    assert.doesNotMatch(html, /id="envLux"[^>]*\bchecked\b/);
+    const peak = numberInput('peakNits').valueAsNumber;
+    const surround = numberInput('ambientNits').valueAsNumber;
+    const signal = numberInput('hlgSignalLevel').valueAsNumber;
+    const black = numberInput('blackLevelNits').valueAsNumber;
+    assert.deepEqual([peak, surround, signal, black], [1000, 5, 75, 0]);
+    const { effectiveGamma } = calculateSystemGamma(peak, surround);
+    assert.equal(formatNumber(calculateSignalLuminance(signal / 100, peak, effectiveGamma), 2), '203.15');
     assert.doesNotMatch(html, /QD-OLED|approximateQDOLEDBlack/);
     assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
+});
+
+test('the signal field and help agree on both 10-bit endpoints', () => {
+    const signal = numberInput('hlgSignalLevel');
+    const { min, max } = numberBounds(signal);
+    assert.equal(min, 100 * (4 - 64) / (940 - 64));
+    assert.equal(max, 100 * (1019 - 64) / (940 - 64));
+    assert.equal(min / 100, HLG_TOTAL_RANGE_MIN_SIGNAL);
+    assert.equal(max / 100, HLG_EXTENDED_RANGE_SIGNAL);
+    assert.ok(html.includes(`${min}%`));
+    assert.ok(html.includes(`${max}%`));
+    assert.equal(steppedValue({ ...signal, valueAsNumber: -6.8 }, -1), min);
+    assert.equal(steppedValue({ ...signal, valueAsNumber: 109 }, 1), max);
+    for (const [endpoint, inward] of [[min, 1], [max, -1]]) {
+        const away = steppedValue({ ...signal, valueAsNumber: endpoint }, inward);
+        assert.equal(steppedValue({ ...signal, valueAsNumber: away }, -inward), endpoint);
+        assert.equal(steppedValue({ ...signal, valueAsNumber: endpoint }, -inward), null);
+    }
+});
+
+test('empty or unrepresentable measurements never become zero', () => {
+    for (const raw of ['', ' ', '1e-500', '-1e-500', '1e500']) {
+        assert.ok(!Number.isFinite(parseMeasurement(raw)));
+    }
+    assert.equal(parseMeasurement('0.00e-500'), 0);
+    assert.equal(parseMeasurement('5e-324'), Number.MIN_VALUE);
+});
+
+test('near-black readings retain detail alongside ordinary two-decimal results', () => {
+    assert.equal(formatNumber(-0, 2), '0.00');
+    assert.equal(formatNumber(0.0149, 2), '0.0149');
+    assert.equal(formatNumber(calculateSignalLuminance(0.015, 1000, 1.2), 2), '0.0112221');
+    assert.equal(formatNumber(calculateSignalLuminance(0.016, 1000, 1.2), 2), '0.0131021');
+    assert.equal(formatNumber(1810.881648, 2), '1810.88');
 });
 
 test('the gamma comparison uses the generated accessible SVG, not a stale raster chart', () => {
@@ -90,27 +140,19 @@ test('the gamma comparison uses the generated accessible SVG, not a stale raster
     assert.equal((chart.match(/<circle class="filled-marker"/g) ?? []).length, 2);
 });
 
-test('numeric defaults align with their spinner step grid', () => {
-    const inputs = collectMatches(html, /<input([^>]*type="number"[^>]*)>/g);
-
-    for (const attributes of inputs) {
-        const valueMatch = attributes.match(/\bvalue="([^"]+)"/);
-        const stepMatch = attributes.match(/\bstep="([^"]+)"/);
-        if (!valueMatch || !stepMatch || stepMatch[1] === 'any') {
-            continue;
-        }
-
-        const minMatch = attributes.match(/\bmin="([^"]+)"/);
-        const value = Number(valueMatch[1]);
-        const step = Number(stepMatch[1]);
-        const base = minMatch ? Number(minMatch[1]) : 0;
-        const stepsFromBase = (value - base) / step;
-
-        assert.ok(
-            Math.abs(stepsFromBase - Math.round(stepsFromBase)) < 1e-9,
-            `default ${value} is off the ${step} step grid from base ${base}`
-        );
+test('fractional measurements are independent of spinner increments', () => {
+    for (const id of ['peakNits', 'ambientNits', 'roomLux', 'reflectivity', 'blackLevelNits', 'hlgSignalLevel']) {
+        const input = numberInput(id);
+        assert.equal(input.step, 'any');
+        assert.ok(Number(input.dataset.stepDelta) > 0);
+        assert.equal(steppedValue({ ...input, valueAsNumber: NaN }, 1), input.valueAsNumber);
     }
+    const surround = numberInput('ambientNits');
+    assert.equal(steppedValue({ ...surround, valueAsNumber: 0.5 }, -1), null);
+    assert.equal(steppedValue({ ...surround, valueAsNumber: 0.5 }, 1), 1);
+    assert.equal(steppedValue({ ...numberInput('peakNits'), valueAsNumber: 1000.5 }, 1), 1001.5);
+    assert.equal(steppedValue({ ...numberInput('reflectivity'), valueAsNumber: 0.995 }, 1), 1);
+    assert.equal(steppedValue({ ...numberInput('blackLevelNits'), valueAsNumber: 0.00005 }, -1), 0);
 });
 
 test('calculator controls opt out of inconsistent browser form restoration', () => {

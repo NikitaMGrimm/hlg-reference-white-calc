@@ -41,7 +41,7 @@
                         <td id="resultEffectiveGamma"></td>
                     </tr>
                     <tr id="luminanceAt109Row" hidden>
-                        <th>Luminance at 109.018% HLG Signal</th>
+                        <th>Luminance at Code 1019 (≈109.018% HLG)</th>
                         <td id="resultLuminanceAt109" class="highlight-value"></td>
                     </tr>
                     <tr>
@@ -70,24 +70,24 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="peakNits" min="0" step="1" value="1000" autocomplete="off">
+                    <input type="number" id="peakNits" min="0" data-exclusive-min step="any" data-step-delta="1" value="1000" autocomplete="off">
                 </div>
             </div>
 
             <h2>Viewing Environment</h2>
             <div class="radio-group">
                 <span>
-                    <input type="radio" id="envLux" name="envType" value="lux" checked autocomplete="off">
+                    <input type="radio" id="envLux" name="envType" value="lux" autocomplete="off">
                     <label for="envLux">Room Lux &amp; Reflectivity</label>
                 </span>
                 <span>
-                    <input type="radio" id="envNits" name="envType" value="nits" autocomplete="off">
+                    <input type="radio" id="envNits" name="envType" value="nits" checked autocomplete="off">
                     <label for="envNits">Surround Luminance Directly</label>
                 </span>
             </div>
 
             <div class="environment-inputs">
-            <div id="luxInputs" class="input-group">
+            <div id="luxInputs" class="input-group" hidden>
                 <div>
                     <label for="roomLux">Room Illuminance (Lux)</label>
                     <span class="tooltip-container">
@@ -103,12 +103,12 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="roomLux" min="0" step="1" value="25" autocomplete="off">
+                    <input type="number" id="roomLux" min="0" data-exclusive-min step="any" data-step-delta="1" value="25" autocomplete="off">
                 </div>
             </div>
-            <div id="luxReflectivityInput" class="input-group">
+            <div id="luxReflectivityInput" class="input-group" hidden>
                  <div>
-                    <label for="reflectivity">Surround Reflectivity (0.0 to 1.0)</label>
+                    <label for="reflectivity">Surround Reflectivity (0 &lt; ρ ≤ 1)</label>
                      <span class="tooltip-container">
                         <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
                         <span class="tooltip-text">Common Reflectivity Estimates:
@@ -122,11 +122,11 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="reflectivity" step="0.01" min="0" max="1" value="0.6" autocomplete="off">
+                    <input type="number" id="reflectivity" min="0" data-exclusive-min max="1" step="any" data-step-delta="0.01" value="0.6" autocomplete="off">
                 </div>
             </div>
 
-            <div id="nitsInput" class="input-group" hidden>
+            <div id="nitsInput" class="input-group">
                 <div>
                     <label for="ambientNits">Surround Luminance (cd/m² or nits)</label>
                     <span class="tooltip-container">
@@ -141,7 +141,7 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
                     </span>
                 </div>
                 <div class="input-field-container">
-                     <input type="number" id="ambientNits" min="0" step="1" value="5" autocomplete="off">
+                     <input type="number" id="ambientNits" min="0" data-exclusive-min step="any" data-step-delta="0.5" value="5" autocomplete="off">
                 </div>
             </div>
             </div>
@@ -160,12 +160,12 @@ For EBU R 167 extended modes such as "1000ext", enter the nominal Lw (1000), not
 
 A custom value is evaluated as an arbitrary HLG signal level; it is not automatically a new paper-white recommendation. The reference default is 75%.
 
-The accepted limits are the EBU R 103 10-bit total video range, normalized against narrow-range black (code 64) and nominal white (code 940): −6.849315% (code 4) to 109.018265% (code 1019). Negative sub-black values are retained through the BT.2100 black-lift stage for PLUGE evaluation.
+The EBU R 103 10-bit total video range runs from code 4 to 1019. Enter -6.8493150684931505% or 109.01826484018265% to evaluate those endpoints. Code 64 maps to 0% and code 940 to 100%. The black-lift calculation retains negative signals for PLUGE evaluation.
                         </span>
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="hlgSignalLevel" min="-6.84931506849315" max="109.01826484018264" step="any" data-step-delta="0.1" value="75" autocomplete="off">
+                    <input type="number" id="hlgSignalLevel" min="-6.8493150684931505" max="109.01826484018265" step="any" data-step-delta="0.1" value="75" autocomplete="off">
                 </div>
             </div>
 
@@ -183,19 +183,17 @@ The published low-light β expression reproduces L<sub>B</sub> only while β ≤
                     </span>
                 </div>
                 <div class="input-field-container">
-                    <input type="number" id="blackLevelNits" step="0.0001" min="0" value="0" autocomplete="off">
+                    <input type="number" id="blackLevelNits" min="0" step="any" data-step-delta="0.0001" value="0" autocomplete="off">
                 </div>
             </div>
 
             <div class="input-group advanced-option">
                 <div>
                     <input type="checkbox" id="showExtendedRangeLuminance" autocomplete="off">
-                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Calculated 109.018% HLG Signal Luminance</label>
+                    <label class="checkbox-label" for="showExtendedRangeLuminance">Show Luminance at Code 1019 (≈109.018% HLG)</label>
                     <span class="tooltip-container">
                         <button type="button" class="tooltip-icon" aria-label="Show help">?</button>
-                        <span class="tooltip-text">Calculates and displays the luminance produced by the 109.018% HLG total-range maximum, based on the current L<sub>W</sub> (for 100% signal) and system gamma.
-This utilizes the "super-white" headroom defined in EBU R 103.
-The value conventionally called 109% is exactly (1019−64)/(940−64) for 10-bit narrow range.
+                        <span class="tooltip-text">Shows the EBU R 103 10-bit total-range maximum using the current peak, black level and system gamma. The calculation uses (1019−64)/(940−64) for the signal conventionally called 109%.
                         </span>
                     </span>
                 </div>
