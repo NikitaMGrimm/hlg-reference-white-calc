@@ -80,8 +80,7 @@ test('all local page assets exist', () => {
 });
 
 test('the initial page settings reproduce EBU reference white', () => {
-    assert.match(html, /id="envNits"[^>]*\bchecked\b/);
-    assert.doesNotMatch(html, /id="envLux"[^>]*\bchecked\b/);
+    assert.match(html, /<option value="5" selected>Studio · 5 nits<\/option>/);
     const peak = numberInput('peakNits').valueAsNumber;
     const surround = numberInput('ambientNits').valueAsNumber;
     const signal = numberInput('hlgSignalLevel').valueAsNumber;
@@ -93,15 +92,18 @@ test('the initial page settings reproduce EBU reference white', () => {
     assert.doesNotMatch(app, /QD_OLED|estimateQdOledBlack/);
 });
 
-test('the signal field and help agree on both 10-bit endpoints', () => {
+test('the signal and code fields agree on both 10-bit endpoints', () => {
     const signal = numberInput('hlgSignalLevel');
     const { min, max } = numberBounds(signal);
     assert.equal(min, 100 * (4 - 64) / (940 - 64));
     assert.equal(max, 100 * (1019 - 64) / (940 - 64));
     assert.equal(min / 100, HLG_TOTAL_RANGE_MIN_SIGNAL);
     assert.equal(max / 100, HLG_EXTENDED_RANGE_SIGNAL);
-    assert.ok(html.includes(`${min}%`));
-    assert.ok(html.includes(`${max}%`));
+    const code = numberInput('codeValue');
+    assert.equal(Number(code.min), 4);
+    assert.equal(Number(code.max), 1019);
+    assert.equal(code.valueAsNumber, 721);
+    assert.equal(code.step, '1');
     assert.equal(steppedValue({ ...signal, valueAsNumber: -6.8 }, -1), min);
     assert.equal(steppedValue({ ...signal, valueAsNumber: 109 }, 1), max);
     for (const [endpoint, inward] of [[min, 1], [max, -1]]) {

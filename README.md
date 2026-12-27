@@ -17,6 +17,10 @@ It does **not** define a universal paper-white value for PQ/HDR10 games, Windows
 
 ## Using the calculator
 
+Set **Display peak** and **Room** to calculate reference white at 75% HLG. One nit equals one cd/m². Choose **Custom nits** or **From lux** in the room menu to enter your own measurements.
+
+Open **Advanced** to change the calculation, signal or black level. Tap a value marked ≈ to edit it at full precision.
+
 | Mode | Inputs | Result |
 | --- | --- | --- |
 | Luminance | Display peak and a percentage or 10-bit code | Rendered luminance in cd/m² |
@@ -27,7 +31,7 @@ Entering a percentage keeps the continuous value. Entering a whole code uses `(c
 
 The peak solver recalculates system gamma and black lift for each candidate. It brackets roots separately on each side of the gamma changes at 400 and 2,000 cd/m², then refines matches numerically. A target can have multiple solutions or lie in a gap. For example, with 75% HLG, a 5 cd/m² surround and zero black, 342 cd/m² gives peaks near 1,988.50 and 2,012.68 cd/m². Choose a result to inspect its curve. The search requires a positive target and a nonzero signal.
 
-Tap or drag across the EOTF graph to inspect any code. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use this code** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
+Open **Curve & details** and tap or drag across the EOTF graph to inspect any code. Arrow keys move one code, Shift with an arrow moves ten, and Home and End reach the limits. **Use code** loads the point in luminance mode. **Log** expands the shadows and places zero and values below the plotted range on the baseline.
 
 **Copy link** saves the active settings and selected solution in the URL fragment. The link opens on the same host. **Reset** restores the reference conditions. Presets use the surround luminances in ITU-R BT.2408-9 Table 5 and leave your display settings intact.
 

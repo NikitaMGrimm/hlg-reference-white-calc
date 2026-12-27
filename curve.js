@@ -10,12 +10,11 @@ function element(name, attributes, content) {
 
 const min = signalFromCode(4);
 const max = signalFromCode(1019);
-const help = 'Tap or drag across the curve, or use the arrow keys to inspect codes.';
 
 function axis(limit, logarithmic) {
     if (logarithmic) {
         const top = Math.ceil(Math.log10(limit));
-        // Log zero is undefined. Show the floor explicitly on both axis and caption.
+        // Log zero is undefined. Label the bottom tick as a floor.
         const ticks = Array.from({ length: 5 }, (_, i) => 10 ** (top - 8 + i * 2));
         return { ticks, fraction: n => Math.max(0, 1 + (Math.log10(n) - top) / 8) };
     }
@@ -33,7 +32,6 @@ export function createCurve(useCode) {
     const container = document.getElementById('curve');
     const plot = document.getElementById('plot');
     const actions = document.querySelector('.probe-actions');
-    const graphHelp = document.getElementById('graphHelp');
     const signalLabel = document.getElementById('probeSignal');
     const nitsLabel = document.getElementById('probeNits');
     const cursor = element('g', {});
@@ -56,7 +54,7 @@ export function createCurve(useCode) {
         const approximate = Math.abs(signalFromCode(nearestCode(signal)) - signal) > 1e-12;
         signalLabel.textContent = Number((signal * 100).toPrecision(6)) + '% · ' +
             (approximate ? 'nearest ' : '') + 'code ' + nearestCode(signal);
-        nitsLabel.textContent = formatNumber(luminance, 2) + ' cd/m²';
+        nitsLabel.textContent = formatNumber(luminance, 2) + ' nits';
         actions.hidden = selectedCode === null;
         container.setAttribute('aria-valuenow', nearestCode(signal));
         container.setAttribute('aria-valuetext', signalLabel.textContent + ', ' + nitsLabel.textContent);
@@ -65,7 +63,7 @@ export function createCurve(useCode) {
     function draw() {
         plot.replaceChildren();
         const available = container.clientWidth;
-        if (!available || !data) return;
+        if (!available || !data || !container.closest('details').open) return;
         left = 44;
         width = available - left - 11;
         bottom = container.clientHeight - 24;
@@ -83,8 +81,9 @@ export function createCurve(useCode) {
             x: x(1), y: top, width: x(max) - x(1), height: bottom - top, fill: '#fef3df'
         }));
         for (const tick of ticks) {
+            const floor = logarithmic && tick === ticks[0] ? '≤' : '';
             fragment.append(line(left, y(tick), x(max), y(tick)),
-                label(left - 6, y(tick) + 4, tickLabel(tick), 'end'));
+                label(left - 6, y(tick) + 4, floor + tickLabel(tick), 'end'));
         }
         for (const s of [0, 0.25, 0.5, 0.75, 1]) {
             const grid = line(x(s), top, x(s), bottom);
@@ -107,14 +106,11 @@ export function createCurve(useCode) {
             cursor
         );
         plot.append(fragment);
-        graphHelp.textContent = help + ' Shading marks headroom above 100%.' +
-            (logarithmic ? ' Values below ' + tickLabel(ticks[0]) + ' cd/m² sit on the baseline.' : '');
         select(selectedCode);
     }
 
-    function update(next) {
-        selectedCode = null;
-        data = next;
+    function render() {
+        const hasResult = Boolean(data);
         try {
             draw();
         } catch (error) {
@@ -123,9 +119,9 @@ export function createCurve(useCode) {
         }
         if (!data) {
             plot.replaceChildren();
-            signalLabel.textContent = nitsLabel.textContent = '—';
+            signalLabel.textContent = hasResult ? 'Curve out of range' : '—';
+            nitsLabel.textContent = '';
             actions.hidden = true;
-            graphHelp.textContent = next ? 'Curve outside the plottable range.' : 'Enter valid settings to see the curve.';
             container.removeAttribute('aria-valuetext');
         }
         container.setAttribute('aria-disabled', String(!data));
@@ -157,6 +153,11 @@ export function createCurve(useCode) {
     });
     document.getElementById('clearPoint').addEventListener('click', () => select(null));
     document.getElementById('usePoint').addEventListener('click', () => useCode(selectedCode, data.model.peak));
-    new ResizeObserver(draw).observe(container);
-    return update;
+    container.closest('details').addEventListener('toggle', render);
+    new ResizeObserver(render).observe(container);
+    return next => {
+        selectedCode = null;
+        data = next;
+        render();
+    };
 }
