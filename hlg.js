@@ -12,6 +12,7 @@ const SURROUND_GAMMA_FACTOR = 0.98;
 const LOG_12 = Math.log(12);
 const LOG_3 = Math.log(3);
 const LOG_HALF = Math.log(0.5);
+const MIN_NORMAL = 2 ** -1022;
 const MAX_BLACK_BOUNDARY_LOG_TOLERANCE = 1e-12;
 const BLACK_BOUNDARY_ERROR_FACTOR = 8;
 
@@ -168,10 +169,32 @@ export function calculateSignalLuminance(signal, peakNits, systemGamma, beta = 0
     assertPositive('System gamma', systemGamma);
 
     const liftedSignal = applyBlackLevelLift(signal, beta);
-    const sceneLinearSignal = inverseHlgOetf(liftedSignal);
-    const luminance = peakNits * sceneLinearSignal ** systemGamma;
+    if (liftedSignal === 0) {
+        return 0;
+    }
 
-    if (!Number.isFinite(luminance) || luminance < 0) {
+    const sceneLinearSignal = inverseHlgOetf(liftedSignal);
+    const relative = sceneLinearSignal ** systemGamma;
+    let luminance;
+
+    // Keep the direct calculation at normal magnitudes. Either intermediate
+    // can lose precision or overflow even when the final cd/m² value fits.
+    if (sceneLinearSignal < MIN_NORMAL) {
+        const logScene = 2 * Math.log(liftedSignal) - LOG_3;
+        luminance = Math.exp(Math.log(peakNits) + systemGamma * logScene);
+    } else if (!Number.isFinite(sceneLinearSignal)) {
+        // At exponential overflow the additive b/12 term is negligible.
+        // Multiply by gamma first so a very small gamma can offset a large signal.
+        const logRelative = (liftedSignal - HLG_C) * systemGamma / HLG_A
+            - systemGamma * LOG_12;
+        luminance = Math.exp(Math.log(peakNits) + logRelative);
+    } else if (relative < MIN_NORMAL || !Number.isFinite(relative)) {
+        luminance = Math.exp(Math.log(peakNits) + systemGamma * Math.log(sceneLinearSignal));
+    } else {
+        luminance = peakNits * relative;
+    }
+
+    if (!Number.isFinite(luminance) || luminance <= 0) {
         throw new RangeError('Calculated luminance is outside the supported domain.');
     }
 

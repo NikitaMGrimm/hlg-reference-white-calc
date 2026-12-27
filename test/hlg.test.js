@@ -148,12 +148,36 @@ test('black-level lift rejects a cancellation-hidden invalid tiny-gamma input', 
     );
 });
 
-test('reference condition reproduces 203 nit HDR Reference White', () => {
+test('reference conditions reproduce both EBU R 167 Annex 4 luminances', () => {
     assertApproximatelyEqual(
         calculateReferenceLuminance(1000, 5, 0.75),
         203.15214593754538,
         1e-9
     );
+    assertApproximatelyEqual(
+        calculateReferenceLuminance(1000, 5, HLG_EXTENDED_RANGE_SIGNAL),
+        1810.881648,
+        5e-7
+    );
+});
+
+test('nonzero black matches independently calculated 10-bit reference points', () => {
+    // BT.2100 Table 5 and EBU R 167 Annex 3 evaluated with 60-digit decimal
+    // arithmetic. Each row gives peak, surround, black, forced gamma, code, cd/m².
+    const vectors = [
+        [500, 15, 0.25, false, 23, 4.394065539995186e-7],
+        [1000, 5, 0.005, false, 60, 0.0013427702073121309],
+        [400, 0.5, 0.01, false, 502, 26.536000487905756],
+        [1000, 5, 0.005, false, 721, 206.50494822826954],
+        [10000, 25, 0.0001, false, 997, 17784.466243198327],
+        [600, 0.5, 0.001, true, 1019, 1075.7689517672795]
+    ];
+    for (const [peak, surround, black, forced, code, expected] of vectors) {
+        const { effectiveGamma } = calculateSystemGamma(peak, surround, forced);
+        const beta = calculateBlackLevelLift(black, peak, effectiveGamma);
+        const actual = calculateSignalLuminance((code - 64) / 876, peak, effectiveGamma, beta);
+        assertApproximatelyEqual(actual, expected, 2e-12 * expected);
+    }
 });
 
 test('EBU R 167 nominal modes round to the published table values', () => {
@@ -210,7 +234,8 @@ test('EBU R 167 non-reference surround modes match the 10 nit table', () => {
         [1000, 210],
         [2000, 356],
         [3000, 474],
-        [4000, 582]
+        [4000, 582],
+        [5000, 681]
     ];
 
     for (const [peakNits, expectedRoundedNits] of modes) {
@@ -243,6 +268,43 @@ test('log-domain calculations remain finite when positive ratios would underflow
     const beta = calculateBlackLevelLift(Number.MIN_VALUE, 1e100, 100);
     assert.ok(Number.isFinite(beta));
     assert.ok(beta > 0 && beta <= 0.5);
+});
+
+test('positive black survives underflow in either intermediate EOTF step', () => {
+    for (const [peak, gamma, black] of [
+        [100, calculateBaseSystemGamma(100), 1e-300],
+        [1000, 1.2, Number.MIN_VALUE],
+        [1e100, 100, 1e-290]
+    ]) {
+        const beta = calculateBlackLevelLift(black, peak, gamma);
+        const rendered = calculateSignalLuminance(0, peak, gamma, beta);
+        assertApproximatelyEqual(rendered / black, 1, 1e-12);
+    }
+});
+
+test('extreme intermediate values do not determine the final luminance range', () => {
+    // At gamma 1/2 the square branch reduces to peak × signal / sqrt(3).
+    for (const signal of [1e-160, 1e-200]) {
+        const rendered = calculateSignalLuminance(signal, 3, 0.5);
+        assertApproximatelyEqual(rendered / signal, Math.sqrt(3), 1e-12);
+    }
+
+    // Scale before exponentiation in the reference calculation.
+    const expected = Math.exp((128 - HLG_C) / HLG_A + Math.log(1e-100)) / 12;
+    assertApproximatelyEqual(calculateSignalLuminance(128, 1e-100, 1) / expected, 1, 1e-12);
+    const scene = inverseHlgOetf(1.09);
+    const halfPower = 1e-100 * scene ** 750;
+    assertApproximatelyEqual(
+        calculateSignalLuminance(1.09, 1e-200, 1500) / halfPower ** 2,
+        1,
+        1e-12
+    );
+});
+
+test('only a clamped or zero signal renders as zero', () => {
+    assert.equal(calculateSignalLuminance(0, 1000, 1.2), 0);
+    assert.equal(calculateSignalLuminance(-0.02, 1000, 1.2, 0.01), 0);
+    assert.throws(() => calculateSignalLuminance(1e-200, 1000, 1.2), RangeError);
 });
 
 test('inverse OETF avoids premature exponential overflow', () => {
